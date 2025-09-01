@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
 
 type AuthCtx = {
@@ -14,21 +14,26 @@ const Ctx = createContext<AuthCtx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+
   const [token, setTokenState] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const authed = !!token;
 
+  // Load from localStorage on mount and subscribe to storage changes
   useEffect(() => {
-    const t = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    const uid = typeof window !== "undefined" ? localStorage.getItem("userId") : null;
-    setTokenState(t);
-    setUserId(uid);
+    try {
+      const t = localStorage.getItem("token");
+      const uid = localStorage.getItem("userId");
+      setTokenState(t);
+      setUserId(uid);
+    } catch {}
+
     const onStorage = (e: StorageEvent) => {
       if (e.key === "token" || e.key === "userId") {
-        const nt = localStorage.getItem("token");
-        const nuid = localStorage.getItem("userId");
-        setTokenState(nt);
-        setUserId(nuid);
+        try {
+          setTokenState(localStorage.getItem("token"));
+          setUserId(localStorage.getItem("userId"));
+        } catch {}
       }
     };
     window.addEventListener("storage", onStorage);
@@ -37,30 +42,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setToken = (t: string | null, uid?: string | null) => {
     setTokenState(t);
-    if (t) localStorage.setItem("token", t); else localStorage.removeItem("token");
-    if (uid !== undefined) {
-      setUserId(uid);
-      if (uid) localStorage.setItem("userId", uid); else localStorage.removeItem("userId");
-    }
+    try {
+      if (t) localStorage.setItem("token", t);
+      else localStorage.removeItem("token");
+      if (uid !== undefined) {
+        setUserId(uid);
+        if (uid) localStorage.setItem("userId", uid);
+        else localStorage.removeItem("userId");
+      }
+    } catch {}
   };
 
-  const signIn = (t: string, uid: string) => { setToken(t, uid); };
+  const signIn = (t: string, uid: string) => setToken(t, uid);
 
   const signOut = () => {
     setToken(null, null);
-    // redirect to signin from private areas
-     // always send user to Home after logout
-    window.location.href = "/"; // 👈 redirect to Home
+    try {
+      localStorage.removeItem("token");
+      localStorage.removeItem("userId");
+    } catch {}
+    // Send user home, then let router settle on a safe page
     if (router.pathname.startsWith("/dashboard") || router.pathname === "/agents") {
-      router.replace("/auth/signin");
+      router.replace("/auth/signin").catch(() => {});
     } else {
-      router.replace(router.pathname);
+      router.replace("/").catch(() => {});
     }
   };
 
-  const value = useMemo<AuthCtx>(() => ({
-    authed, token, userId, setToken, signIn, signOut
-  }), [authed, token, userId]);
+  const value = useMemo<AuthCtx>(
+    () => ({ authed, token, userId, setToken, signIn, signOut }),
+    [authed, token, userId]
+  );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,107 +1,34 @@
 // worker/src/utils/withLinkedIn.ts
-import fs from "fs";
-import path from "path";
-import { chromium, type BrowserContext, type Page } from "playwright";
-import { getLinkedInSession, saveLinkedInSession } from "../../../db/linkedinSession.ts";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { getLinkedInSession } from "../../../db/linkedinSession.ts";
 
-/** Typed error your API can map to 401 and prompt reconnect */
+/** Custom error that callers can catch to treat as "not connected" */
 export class LinkedInSessionError extends Error {
   code = "LINKEDIN_SESSION_INVALID";
-  constructor(message = "LinkedIn session invalid") { super(message); this.name = "LinkedInSessionError"; }
+  constructor(message = "LinkedIn session invalid") {
+    super(message);
+    this.name = "LinkedInSessionError";
+  }
 }
 
-/* ---------- Types ---------- */
+/* ─────────────────── Types & helpers ─────────────────── */
 type Cookie = {
-  name: string; value: string; domain: string; path: string;
-  expires?: number; httpOnly?: boolean; secure?: boolean;
-  sameSite?: "Lax" | "None" | "Strict";
+  name: string; value: string; domain?: string; path?: string;
+  expires?: number; httpOnly?: boolean; secure?: boolean; sameSite?: "Lax" | "None" | "Strict";
 };
+
 type StorageState = { cookies?: Cookie[]; origins?: any[] };
 
-/* ---------- Small utils ---------- */
-function isChromeError(u: string) {
-  return /^chrome-error:\/\//i.test(u) || u === "about:blank";
-}
-function isLoginOrCheckpoint(u: string) {
-  return /\/uas\/login|\/checkpoint\//i.test(u);
-}
-function userProfileDir(userId: string) {
-  const base = path.join(process.cwd(), ".playwright", "profiles");
-  if (!fs.existsSync(base)) fs.mkdirSync(base, { recursive: true });
-  return path.join(base, userId);
-}
+function isChromeError(u: string) { return /^chrome-error:\/\//i.test(u) || /^about:blank$/i.test(u); }
+function isLoginOrCheckpoint(u: string) { return /\/uas\/login|\/checkpoint\//i.test(u); }
 
-/* Normalize various DB shapes into a clean storage state (cookies only required) */
-function normalizeState(raw: any): StorageState | null {
-  if (!raw) return null;
-  let obj: any = raw;
-  if (typeof obj === "string") {
-    try { obj = JSON.parse(obj); } catch { return null; }
-  }
-  obj = obj?.storage_state ?? obj?.session_json ?? obj;
-
-  const cookies: Cookie[] = Array.isArray(obj?.cookies) ? obj.cookies : [];
-  if (!cookies.length) return null;
-
-  return {
-    cookies: cookies
-      .filter((c) => c?.name && c?.value)
-      .map((c) => ({
-        ...c,
-        domain: c.domain?.startsWith(".") ? c.domain : (c.domain || ".linkedin.com"),
-        path: c.path || "/",
-        secure: c.secure ?? true,
-        httpOnly: c.httpOnly ?? (c.name === "li_at"), // li_at is httpOnly=true in real browsers
-        sameSite: (c.sameSite as any) || "None",
-        expires: typeof c.expires === "number" ? c.expires : undefined, // seconds
-      })),
-    origins: Array.isArray(obj?.origins) ? obj.origins : [],
-  };
-}
-
-/* Explicitly ensure li_at (+ optional JSESSIONID) exist in the context before nav */
-async function enforceLiAt(context: BrowserContext, storage?: StorageState | null) {
-  const cookies = storage?.cookies || [];
-  const liAt = cookies.find(c => c.name === "li_at");
-  if (!liAt?.value) return;
-
-  // Clear linkedin.com cookies to avoid conflicts/duplicates
-  const existing = await context.cookies("https://www.linkedin.com");
-  if (existing.length) await context.clearCookies();
-
-  const js = cookies.find(c => c.name === "JSESSIONID"); // optional
-
-  const toAdd: any[] = [{
-    name: "li_at",
-    value: liAt.value,
-    domain: ".linkedin.com",
-    path: "/",
-    secure: true,
-    httpOnly: true,
-    sameSite: "None" as const,
-    expires: typeof liAt.expires === "number" ? liAt.expires : undefined,
-  }];
-  if (js?.value) {
-    toAdd.push({
-      name: "JSESSIONID",
-      value: js.value,
-      domain: ".www.linkedin.com",
-      path: "/",
-      secure: true,
-      httpOnly: true,
-      sameSite: "None" as const,
-      expires: typeof js.expires === "number" ? js.expires : undefined,
-    });
-  }
-  await context.addCookies(toAdd);
-}
-
-/* Accept cookie banners when they show up */
+/** Try to accept any cookie banners */
 export async function maybeAcceptCookies(page: Page) {
   try {
     const sel = [
       'button:has-text("Accept")',
       'button:has-text("I agree")',
+      'button:has-text("Allow all")',
       'button.artdeco-button--primary',
       '[data-test-global-alert-accept]',
     ].join(",");
@@ -110,137 +37,251 @@ export async function maybeAcceptCookies(page: Page) {
   } catch {}
 }
 
+/** Normalize whatever is in DB into a Playwright storageState object */
+function normalizeStorageState(raw: unknown): StorageState | null {
+  if (!raw) return null;
+
+  let obj: any = raw;
+  if (typeof obj === "string") {
+    try { obj = JSON.parse(obj); } catch { return null; }
+  }
+  if (obj && typeof obj === "object" && (obj.storage_state || obj.session_json)) {
+    obj = obj.storage_state ?? obj.session_json;
+  }
+  if (!obj || typeof obj !== "object") return null;
+
+  const cookies: Cookie[] = Array.isArray(obj.cookies) ? obj.cookies : [];
+  const origins: any[] = Array.isArray(obj.origins) ? obj.origins : [];
+
+  const saneCookies = cookies
+    .filter((c) => c && c.name && c.value)
+    .map((c) => ({
+      ...c,
+      domain: c.domain?.startsWith(".") ? c.domain : (c.domain || ".www.linkedin.com"),
+      path: c.path || "/",
+      // Playwright expects seconds since epoch; if bad, omit
+      expires: typeof c.expires === "number" ? c.expires : undefined,
+    }));
+
+  if (saneCookies.length === 0) return null;
+  return { cookies: saneCookies, origins };
+}
+
+/** Tolerant goto that ignores LI redirect loops */
+async function safeGoto(page: Page, url: string) {
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+  } catch (e: any) {
+    const msg = String(e?.message || "");
+    if (!msg.includes("ERR_TOO_MANY_REDIRECTS")) throw e;
+    // swallow redirect loop — we’ll continue with whatever URL we got
+  }
+}
+
+/** Warm session (feed → /), verify not bounced to login */
+async function warmSession(page: Page, debug = false) {
+  await safeGoto(page, "https://www.linkedin.com/feed/");
+  await maybeAcceptCookies(page);
+  await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+  let u = page.url();
+
+  if (isLoginOrCheckpoint(u)) {
+    throw new LinkedInSessionError("Session invalid: redirected to login/checkpoint");
+  }
+  // after visiting /feed and reading const u = page.url();
+if (isChromeError(u)) {
+  if (debug) console.log("[LI] warmup chrome-error on /feed; retrying /");
+
+  // Try home once
+  await page.goto("https://www.linkedin.com/", { waitUntil: "domcontentloaded" }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+
+  // If it *still* happens, hard reload one time
+  if (/^chrome-error:\/\//i.test(page.url())) {
+    await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+  }
+}
+
+}
+
+/* ─────────────────── Main context helper ─────────────────── */
 /**
- * PhantomBuster-style session wrapper:
- * - Persistent profile per user (survives restarts).
- * - Seeds li_at (and JSESSIONID if present) from DB cookies.
- * - Warms /feed to verify auth, then re-saves cookies (rolling).
- * - Supports callbacks of shape (page) or (ctx, page).
+ * Open a Playwright context with the saved LinkedIn session for `userId`,
+ * warm it up, and run `fn(context, page)`. Retries once on random nav hiccups.
  */
+// worker/src/utils/withLinkedIn.ts (replace the launch/newContext section)
+
+import path from "path";
+import fs from "fs";
+
+// ...
+
 export default async function withLinkedIn<T>(
   userId: string,
-  fn: ((page: Page) => Promise<T>) | ((ctx: BrowserContext, page: Page) => Promise<T>),
+  fn: (context: BrowserContext, page: Page) => Promise<T>,
   opts?: { headless?: boolean; timeoutMs?: number; debug?: boolean }
 ): Promise<T> {
-  const headless = opts?.headless ?? true;
+  const headless = opts?.headless ?? (process.env.LI_HEADLESS === "1");
   const timeoutMs = opts?.timeoutMs ?? 60000;
   const debug = !!opts?.debug;
 
-  const profileDir = userProfileDir(userId);
-  const firstBoot = !fs.existsSync(path.join(profileDir, "Default"));
+  // 1) load cookies from DB (keep your normalizeStorageState code as-is)
+  const stateRaw = await getLinkedInSession(userId);
+  const storageState = normalizeStorageState(stateRaw);
+  if (!storageState?.cookies?.length) {
+    throw new LinkedInSessionError("No LinkedIn session stored (no cookies)");
+  }
+
+  // 2) persistent user profile dir (sticky like PhantomBuster)
+  const profilesRoot = path.resolve(process.cwd(), "server", ".li-profiles");
+  fs.mkdirSync(profilesRoot, { recursive: true });
+  const userDataDir = path.join(profilesRoot, userId);
+
+  const args: string[] = [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--force-color-profile=srgb",
+    "--no-first-run",
+    "--disable-features=Translate,AutofillServerCommunication",
+  ];
+  if (process.env.LI_PROXY) args.push(`--proxy-server=${process.env.LI_PROXY}`);
 
   let context: BrowserContext | null = null;
-
   try {
-    // 1) persistent profile — real browser profile on disk
-    context = await chromium.launchPersistentContext(profileDir, {
-      headless,
-      ignoreHTTPSErrors: true,
+    // persistent context (this *is* the browser)
+    context = await chromium.launchPersistentContext(userDataDir, {
+      headless: !!headless ? true : false,     // default headful; PB-like
+      args,
       viewport: { width: 1366, height: 860 },
-      userAgent:
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
       locale: "en-US",
       timezoneId: "Asia/Kolkata",
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      // IMPORTANT: don’t block images/fonts — LinkedIn often won’t hydrate
+      recordVideo: undefined,
+      // preload cookies into the profile for the first run of this dir
+      storageState, // Playwright will merge these the first time
       acceptDownloads: false,
-      args: [
-        "--no-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--disable-blink-features=AutomationControlled",
-        "--disable-features=SameSiteByDefaultCookies,CookiesWithoutSameSiteMustBeSecure",
-      ],
+      ignoreHTTPSErrors: true,
+      slowMo: process.env.LI_SLOWMO ? Number(process.env.LI_SLOWMO) : 50, // human-ish
     });
 
     const page = await context.newPage();
     page.setDefaultNavigationTimeout(timeoutMs);
-    page.setDefaultTimeout(Math.min(timeoutMs, 30000));
+    page.setDefaultTimeout(Math.max(10000, timeoutMs - 5000));
 
-    // 2) Seed cookies from DB if first run (or when we detect not logged in)
-    const seedFromDB = async () => {
-      const saved = await getLinkedInSession(userId).catch(() => null);
-      const normalized = normalizeState(saved);
-      if (normalized?.cookies?.length) {
-        if (debug) console.log("[LI] Seeding cookies from DB");
-        await enforceLiAt(context!, normalized);
-      }
-    };
-    if (firstBoot) {
-      if (debug) console.log("[LI] First boot for profile → will attempt DB seed");
-      await seedFromDB();
+    // Warmup & cookie banner
+    await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" }).catch(() => {});
+    await maybeAcceptCookies(page);
+    await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+
+    const u = page.url();
+    if (/\/uas\/login|\/checkpoint\//i.test(u)) {
+      throw new LinkedInSessionError("Session invalid: redirected to login/checkpoint");
+    }
+    if (/^chrome-error:\/\//i.test(u) || /^about:blank$/i.test(u)) {
+      // One retry via homepage
+      if (debug) console.log("[LI] chrome-error on warmup; retrying /");
+      await page.goto("https://www.linkedin.com/", { waitUntil: "domcontentloaded" }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
     }
 
-    // 3) Warmup /feed
-    const warmup = async () => {
-      await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" }).catch(() => {});
-      await maybeAcceptCookies(page);
-      await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-      const u = page.url();
-      if (isChromeError(u)) {
-        await page.goto("https://www.linkedin.com/", { waitUntil: "domcontentloaded" }).catch(() => {});
-        await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
-      }
-      if (isLoginOrCheckpoint(page.url())) {
-        throw new LinkedInSessionError("Session invalid: redirected to login/checkpoint");
-      }
-    };
-
-    try {
-      await warmup();
-    } catch (e) {
-      // If we failed warmup, one re-seed attempt from DB then retry
-      if (debug) console.log("[LI] Warmup failed → reseed from DB then retry once");
-      await seedFromDB();
-      await warmup(); // if this throws again, propagate
-    }
-
-    // 4) Rolling cookies back to DB (so you can move machines and keep session)
-    try {
-      const fresh = await context.storageState();
-      await saveLinkedInSession(userId, fresh as any);
-    } catch { /* non-fatal */ }
-
-    // 5) Hand over to caller (supports (page) or (ctx,page))
-    const out =
-      (fn as any).length >= 2
-        ? await (fn as (ctx: BrowserContext, page: Page) => Promise<T>)(context, page)
-        : await (fn as (page: Page) => Promise<T>)(page);
+    const result = await fn(context, page);
 
     await context.close().catch(() => {});
-    return out;
+    return result;
   } catch (err) {
     try { await context?.close(); } catch {}
     throw err;
   }
 }
 
-/* ---------- Helpers used by scrapers ---------- */
-export async function runTopBarSearch(page: Page, q: string, debug = false) {
+/* ─────────────────── UI helpers used by scrapers ─────────────────── */
+
+// put near the other helpers
+async function forceGoToVertical(page: Page, vertical: "people"|"companies", q: string, debug = false) {
+  const path = vertical === "people" ? "people" : "companies";
+  const href = `https://www.linkedin.com/search/results/${path}/?keywords=${encodeURIComponent(q)}&origin=GLOBAL_SEARCH_HEADER`;
+  if (debug) console.log("[LI] forceGoToVertical →", href);
+
+  await page.evaluate((u) => { try { window.location.assign(u as string); } catch {} }, href).catch(() => {});
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+
+  // NEW: verify we didn’t land on chrome-error/login and that the SERP shell is present
+  const u1 = page.url();
+  const isChromeErr = /^chrome-error:\/\//i.test(u1) || /^about:blank$/i.test(u1);
+  const isLogin = /\/uas\/login|\/checkpoint\//i.test(u1);
+
+  if (isLogin) throw new Error("Session invalid: redirected to login/checkpoint");
+  if (isChromeErr) {
+    if (debug) console.log("[LI] vertical URL → chrome-error, retrying from /feed via UI");
+    // retry once from feed
+    await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    return; // caller will runTopBarSearch again
+  }
+
+  // wait for any SERP shell (tolerant)
+  const shellSelectors = [
+    "[data-search-results-container]",
+    ".reusable-search__result-container",
+    ".search-results__list",
+    "ul.reusable-search__entity-result-list",
+    ".scaffold-finite-scroll",
+    "main.search-scaffold-v2",
+    "[data-test-search-results]",
+    "[data-view-name='search-results']",
+    "div.search-results-page",
+  ].join(",");
+  await page.waitForSelector(shellSelectors, { timeout: 8000 }).catch(() => {});
+}
+
+
+
+/** Type into the global LinkedIn search and submit (handles hidden/toggled input variants). */
+// worker/src/utils/withLinkedIn.ts
+// change signature to accept desired vertical
+export async function runTopBarSearch(
+  page: Page,
+  q: string,
+  debug = false,
+  desiredVertical?: "people" | "companies"
+) {
   await maybeAcceptCookies(page);
 
   try {
-    await page.waitForSelector("header.global-nav, [data-test-global-nav-link], [data-test-global-nav]", {
-      timeout: 8000,
-    });
+    await page.waitForSelector(
+      "header.global-nav, [data-test-global-nav], [data-test-global-nav-link], nav.global-nav",
+      { timeout: 8000 }
+    );
   } catch {}
 
+  // try the '/' keyboard shortcut to focus
+  try { await page.keyboard.press("/"); await page.waitForTimeout(150); } catch {}
+
+  // open toggle if present
   const toggles = [
-    'button.global-nav__search-toggle',
+    "button.global-nav__search-toggle",
     'button[aria-label*="Search"]',
     'button[aria-label*="Open search"]',
-    '[data-test-global-nav-search-toggle]',
-    '.search-global-typeahead__collapsed-search-button',
+    "[data-test-global-nav-search-toggle]",
+    ".search-global-typeahead__collapsed-search-button",
     'button[aria-haspopup="dialog"]',
   ];
   for (const sel of toggles) {
     const btn = await page.$(sel).catch(() => null);
-    if (btn) { await btn.click().catch(() => {}); await page.waitForTimeout(250); }
+    if (btn) { await btn.click().catch(() => {}); await page.waitForTimeout(200); }
   }
 
-  const inputs = [
+  const inputSelectors = [
+    'div[role="dialog"] input[role="combobox"]',
+    'div[role="dialog"] input[type="search"]',
     'input[placeholder*="Search"][role="combobox"]',
     'input[aria-label="Search"]',
     'input[placeholder="Search"]',
-    'input.search-global-typeahead__input',
+    "input.search-global-typeahead__input",
     'input[role="combobox"]',
     '[data-id="typeahead-input"] input',
     'input[aria-controls*="typeahead"]',
@@ -249,25 +290,43 @@ export async function runTopBarSearch(page: Page, q: string, debug = false) {
     'input[type="search"]',
     'div[role="search"] input',
   ];
-  let sel: string | null = null;
-  for (const s of inputs) { if (await page.$(s).catch(() => null)) { sel = s; break; } }
 
-  if (!sel) {
-    if (debug) console.log("[LI] no input found; fallback to /search/results/all");
-    const fallback = `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(q)}&origin=GLOBAL_SEARCH_HEADER`;
-    await page.goto(fallback, { waitUntil: "domcontentloaded" });
+  let inputSel: string | null = null;
+  for (const sel of inputSelectors) {
+    const el = await page.$(sel).catch(() => null);
+    if (el) { inputSel = sel; break; }
+  }
+
+  // 🔁 No visible input? Jump directly to the *desired* vertical, not /all
+  if (!inputSel) {
+    if (debug) console.log("[LI] no input found; fallback directly to vertical URL");
+    await forceGoToVertical(page, desiredVertical ?? "companies", q, debug);
     return;
   }
 
-  await page.click(sel).catch(() => {});
+  await page.click(inputSel, { delay: 30 }).catch(() => {});
   try { await page.keyboard.down("Control"); await page.keyboard.press("A"); await page.keyboard.up("Control"); } catch {}
   try { await page.keyboard.down("Meta"); await page.keyboard.press("A"); await page.keyboard.up("Meta"); } catch {}
-  await page.keyboard.type(q, { delay: 15 });
+
+  await page.keyboard.type(q, { delay: 12 });
   await page.keyboard.press("Enter");
+
+  await Promise.race([
+    page.waitForURL(/\/search\//, { timeout: 10000 }),
+    page.waitForSelector(
+      '[data-search-results-container], .search-results-container, .reusable-search__result-container, .search-results__list, ul.reusable-search__entity-result-list, .scaffold-finite-scroll, [data-view-name="search-results"]',
+      { timeout: 10000 }
+    ),
+  ]).catch(() => {});
+
+  if (debug) console.log("[LI] search typed:", q, "→", page.url());
 }
 
-export async function ensureVertical(page: Page, expectedLabel: RegExp, debug = false) {
-  try {
+
+
+/** Click the vertical tab if we aren't already on it (supports People / Companies) */
+export async function ensureVertical(page: Page, expectedLabel: RegExp, debug = false, q?: string) {
+  const clickOnce = async () => {
     const candidates = [
       'button[role="tab"][data-search-vertical]',
       'a[role="tab"][data-test-search-vertical]',
@@ -275,20 +334,43 @@ export async function ensureVertical(page: Page, expectedLabel: RegExp, debug = 
       '[data-test-search-vertical-nav] a[role="tab"]',
       'nav[aria-label*="Search"] a[role="tab"]',
       'nav[aria-label*="Search"] button[role="tab"]',
-      'button:has-text("People")','button:has-text("Companies")',
-      'a:has-text("People")','a:has-text("Companies")',
+      'button:has-text("People")',
+      'button:has-text("Companies")',
+      'a:has-text("People")',
+      'a:has-text("Companies")',
     ];
-    const tabs = await page.$(candidates.join(",")).catch(() => null);
-    const all = tabs ? await page.$$(candidates.join(",")) : [];
-    for (const t of all) {
-      const txt = (await t.innerText().catch(() => "")) || "";
-      if (expectedLabel.test(txt)) {
-        await t.click().catch(() => {});
-        await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
-        break;
+    const tabs = await page.$$(candidates.join(",")).catch(() => []);
+    for (const t of tabs) {
+      const label = (await t.innerText().catch(() => "")) || "";
+      if (expectedLabel.test(label)) {
+        await t.click({ delay: 30 }).catch(() => {});
+        await Promise.race([
+          page.waitForLoadState("domcontentloaded", { timeout: 8000 }),
+          page.waitForURL(/linkedin\.com\/search\/results\//, { timeout: 8000 }),
+        ]).catch(() => {});
+        return true;
       }
     }
-  } catch (e) {
-    if (debug) console.log("[LI] ensureVertical failed:", (e as any)?.message || e);
+    return false;
+  };
+
+  for (let i = 0; i < 3; i++) {
+    try {
+      const ok = await clickOnce();
+      if (ok) return;
+    } catch (e: any) {
+      if (debug) console.log("[LI] ensureVertical iteration failed:", e?.message || e);
+    }
+    await page.waitForLoadState("networkidle", { timeout: 1500 }).catch(() => {});
+  }
+
+  // If still stuck on /all, force the vertical URL once
+  const u = page.url();
+  if (/\/search\/results\/all/i.test(u)) {
+    const want = expectedLabel.test("People") ? "people" : "companies";
+    const kw = (() => {
+      try { return new URL(u).searchParams.get("keywords") || q || ""; } catch { return q || ""; }
+    })();
+    await forceGoToVertical(page, want as any, kw, debug);
   }
 }

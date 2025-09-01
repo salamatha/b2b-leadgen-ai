@@ -1,8 +1,13 @@
 // server/routes/linkedin.ts
-import fs from "fs";
-import path from "path";
 import express from "express";
+import path from "path";
+import fs from "fs";
+
+// Runtime import
 import { chromium } from "playwright";
+// Type-only imports (Playwright doesn't export these at runtime)
+import type { Cookie } from "playwright";
+
 import {
   getLinkedInSession,
   saveLinkedInSession,
@@ -12,21 +17,32 @@ import withLinkedIn, { LinkedInSessionError } from "../../worker/src/utils/withL
 
 const router = express.Router();
 
-/* ----------------------------- helpers ----------------------------- */
+/* ───────────────────────── helpers ───────────────────────── */
 
-function isClosed(obj: { isClosed?: () => boolean } | null | undefined) {
-  try { return !!obj?.isClosed?.(); } catch { return true; }
+/** Accept string or object, unwrap common wrappers, and return {cookies, origins} or null */
+function normalizeStorageState(raw: unknown): { cookies?: Cookie[]; origins?: any[] } | null {
+  try {
+    let obj: any = raw;
+    if (!obj) return null;
+    if (typeof obj === "string") {
+      try { obj = JSON.parse(obj); } catch { return null; }
+    }
+    // Unwrap common shapes
+    if (obj && (obj.storage_state || obj.session_json)) {
+      obj = obj.storage_state ?? obj.session_json;
+    }
+    const cookies: Cookie[] = Array.isArray(obj?.cookies) ? obj.cookies : [];
+    const origins: any[] = Array.isArray(obj?.origins) ? obj.origins : [];
+    if (!cookies.length) return null;
+    return { cookies, origins };
+  } catch {
+    return null;
+  }
 }
 
-function userProfileDir(userId: string) {
-  const base = path.join(process.cwd(), ".playwright", "profiles");
-  if (!fs.existsSync(base)) fs.mkdirSync(base, { recursive: true });
-  return path.join(base, userId);
-}
+/* ───────────────────────── routes ───────────────────────── */
 
-/* ----------------------------- session CRUD ----------------------------- */
-
-/** GET /api/linkedin/session/:userId */
+/** GET /api/linkedin/session/:userId  → do we have anything saved? */
 router.get("/session/:userId", async (req, res) => {
   try {
     const state = await getLinkedInSession(req.params.userId);
@@ -36,18 +52,18 @@ router.get("/session/:userId", async (req, res) => {
   }
 });
 
-/** PUT /api/linkedin/session/:userId  body: { storageState: PlaywrightJSON } */
+/** PUT /api/linkedin/session/:userId  body: { storageState } */
 router.put("/session/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
     let storageState = req.body?.storageState;
-    if (!storageState) return res.status(400).json({ ok: false, error: "storageState is required" });
-
+    if (!storageState) {
+      return res.status(400).json({ ok: false, error: "storageState is required" });
+    }
     if (typeof storageState === "string") {
       try { storageState = JSON.parse(storageState); }
       catch { return res.status(400).json({ ok: false, error: "storageState must be JSON or JSON string" }); }
     }
-
     await saveLinkedInSession(userId, storageState);
     res.json({ ok: true });
   } catch (e: any) {
@@ -59,21 +75,13 @@ router.put("/session/:userId", async (req, res) => {
 router.delete("/session/:userId", async (req, res) => {
   try {
     await deleteLinkedInSession(req.params.userId);
-    // also clear the persistent profile on disk (keeps behavior predictable)
-    const dir = userProfileDir(req.params.userId);
-    try { if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
     res.json({ ok: true });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || "error" });
   }
 });
 
-/* ----------------------------- connection status ----------------------------- */
-
-/**
- * GET /api/linkedin/status?userId=...
- * Validates by warming to /feed using the same persistent flow as scrapers.
- */
+/** GET /api/linkedin/status?userId=...  → quick health check (loads /feed) */
 router.get("/status", async (req, res) => {
   const userId = String(req.query.userId || "");
   if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
@@ -84,130 +92,150 @@ router.get("/status", async (req, res) => {
       async (_ctx, page) => {
         await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
       },
-      { headless: true, timeoutMs: 30000, debug: true }
+      { headless: true, timeoutMs: 30000 }
     );
-
     return res.json({ ok: true, connected: true });
   } catch (e: any) {
     if (e instanceof LinkedInSessionError) {
-      return res.json({ ok: true, connected: false, reason: "redirected_to_login" });
+      return res.json({ ok: true, connected: false, reason: e.message || "redirected_to_login" });
     }
     return res.json({ ok: true, connected: false, reason: "playwright_error", detail: e?.message });
   }
 });
 
-/* ----------------------------- open-login (headful) ----------------------------- */
+/** GET /api/linkedin/status-verbose?userId=...  → diagnostics (cookie presence) */
+router.get("/status-verbose", async (req, res) => {
+  const userId = String(req.query.userId || "");
+  if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
+
+  try {
+    const raw = await getLinkedInSession(userId);
+    let parsed: any = raw;
+    if (typeof parsed === "string") { try { parsed = JSON.parse(parsed); } catch {} }
+    if (parsed && (parsed.storage_state || parsed.session_json)) {
+      parsed = parsed.storage_state ?? parsed.session_json;
+    }
+    const cookies: Cookie[] = Array.isArray(parsed?.cookies) ? parsed.cookies : [];
+    const names = cookies.map((c) => `${c.name}@${(c as any).domain || "?"}`);
+    const has_li_at = cookies.some((c) => c.name === "li_at");
+    const has_jsession = cookies.some((c) => c.name === "JSESSIONID");
+
+    res.json({
+      ok: true,
+      cookieCount: cookies.length,
+      has_li_at,
+      has_jsession,
+      sample: names.slice(0, 12),
+    });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || "status-verbose failed" });
+  }
+});
+
+/** POST /api/linkedin/cookie { userId, li_at, expires? } → inject li_at cookie into saved state */
+router.post("/cookie", async (req, res) => {
+  try {
+    const { userId, li_at, expires } = req.body || {};
+    if (!userId || !li_at) return res.status(400).json({ ok: false, error: "userId and li_at required" });
+
+    const raw = await getLinkedInSession(userId);
+    const st = normalizeStorageState(raw) || { cookies: [], origins: [] };
+    const filtered = (st.cookies || []).filter((c) => c.name !== "li_at");
+
+    filtered.push({
+      name: "li_at",
+      value: String(li_at),
+      domain: ".linkedin.com",
+      path: "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "None",
+      // seconds since epoch (approx 30 days if not provided)
+      expires: typeof expires === "number" ? expires : Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30,
+    } as Cookie);
+
+    const newState = { cookies: filtered, origins: st.origins || [] };
+    await saveLinkedInSession(userId, newState);
+
+    // Try a quick validation load
+    try {
+      await withLinkedIn(
+        userId,
+        async (_ctx, page) => {
+          await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
+        },
+        { headless: true, timeoutMs: 30000 }
+      );
+      return res.json({ ok: true, validated: true });
+    } catch (e: any) {
+      return res.json({ ok: true, validated: false, reason: e?.message || "unknown" });
+    }
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || "cookie inject failed" });
+  }
+});
 
 /**
  * POST /api/linkedin/open-login
- * body: { userId }
- * Launches a persistent Chromium for this user, navigates to LinkedIn login,
- * and saves cookies once the user reaches feed/profile.
+ * Opens a **headful** Chromium with a persistent profile per user.
+ * After you complete login / 2FA and land on a logged-in page, we auto-save storageState to DB.
  */
 router.post("/open-login", async (req, res) => {
   const { userId } = req.body || {};
   if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
 
-  const profileDir = userProfileDir(userId);
-
-  // Run headful *persistent* so session sticks for future runs
-  const ctx = await chromium.launchPersistentContext(profileDir, {
-    headless: false,
-    viewport: { width: 1366, height: 860 },
-    ignoreHTTPSErrors: true,
-    args: ["--start-maximized"],
-  });
+  const profilesRoot = path.resolve(process.cwd(), "server", ".li-profiles");
+  fs.mkdirSync(profilesRoot, { recursive: true });
+  const userDataDir = path.join(profilesRoot, userId);
 
   try {
+    const ctx = await chromium.launchPersistentContext(userDataDir, {
+      headless: false, // show the browser so you can pass checkpoint/2FA
+      viewport: { width: 1366, height: 860 },
+      ignoreHTTPSErrors: true,
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      slowMo: 50,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--force-color-profile=srgb",
+        "--no-first-run",
+      ],
+    });
+
     const page = await ctx.newPage();
     await page.goto("https://www.linkedin.com/login", { waitUntil: "domcontentloaded" });
 
-    // background watcher to save on success
+    // Background watcher: when you reach a logged-in area, save to DB
     (async () => {
-      try {
-        for (let i = 0; i < 120; i++) {
-          if (isClosed(ctx)) break;
-          await page.waitForTimeout(2500).catch(() => {});
-          const u = page.url();
-          if (/linkedin\.com\/(feed|in|mynetwork)\//i.test(u)) {
-            const fresh = await ctx.storageState();
-            await saveLinkedInSession(userId, fresh as any);
-            break;
-          }
+      for (let i = 0; i < 120; i++) { // ~6 minutes
+        await page.waitForTimeout(3000).catch(() => {});
+        const u = page.url();
+        if (/linkedin\.com\/(feed|in|mynetwork|messaging|notifications)\//i.test(u)) {
+          const fresh = await ctx.storageState();
+          await saveLinkedInSession(userId, fresh as any);
+          break;
         }
-      } catch (err) {
-        // just log, don't fail the request
-        // eslint-disable-next-line no-console
-        console.error("open-login watcher error:", err);
       }
-    })();
+    })().catch(() => {});
 
-    res.json({ ok: true, message: "Browser opened. Complete login, then run /api/linkedin/status" });
+    return res.json({
+      ok: true,
+      message:
+        "Headful browser opened. Complete LinkedIn login (captcha/OTP/2FA if asked). Once you land on feed/profile, the session will auto-save.",
+    });
   } catch (e: any) {
-    try { await ctx.close(); } catch {}
-    res.status(500).json({ ok: false, error: e.message || "open-login failed" });
+    return res.status(500).json({ ok: false, error: e?.message || "open-login failed" });
   }
 });
 
-/* ----------------------------- manual cookie (optional) ----------------------------- */
-
-/**
- * POST /api/linkedin/manual-cookie
- * body: { userId: string, li_at: string, jsessionid?: string }
- * Lets you paste cookies like PhantomBuster; we build a minimal storage_state and save it.
- */
-router.post("/manual-cookie", async (req, res) => {
-  try {
-    const { userId, li_at, jsessionid } = req.body || {};
-    if (!userId || !li_at) return res.status(400).json({ ok: false, error: "userId and li_at required" });
-
-    const cookies: any[] = [
-      {
-        name: "li_at",
-        value: String(li_at),
-        domain: ".linkedin.com",
-        path: "/",
-        secure: true,
-        httpOnly: true,
-        sameSite: "None" as const,
-      },
-    ];
-    if (jsessionid) {
-      cookies.push({
-        name: "JSESSIONID",
-        value: String(jsessionid),
-        domain: ".www.linkedin.com",
-        path: "/",
-        secure: true,
-        httpOnly: true,
-        sameSite: "None" as const,
-      });
-    }
-
-    const storage_state = { cookies, origins: [] };
-    await saveLinkedInSession(String(userId), storage_state);
-    res.json({ ok: true });
-  } catch (e: any) {
-    res.status(500).json({ ok: false, error: e?.message || "manual-cookie failed" });
-  }
-});
-
-/* ----------------------------- force-logout ----------------------------- */
-
-/** POST /api/linkedin/force-logout  body: { userId } */
+/** POST /api/linkedin/force-logout */
 router.post("/force-logout", async (req, res) => {
   const { userId } = req.body || {};
   if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
-
-  try {
-    await deleteLinkedInSession(userId);
-    // also remove the persistent profile so next connect is clean
-    const dir = userProfileDir(userId);
-    try { if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-    res.json({ ok: true });
-  } catch (e: any) {
-    res.status(500).json({ ok: false, error: e?.message || "force-logout failed" });
-  }
+  await deleteLinkedInSession(userId);
+  res.json({ ok: true });
 });
 
 export default router;

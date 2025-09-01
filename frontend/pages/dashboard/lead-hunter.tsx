@@ -37,6 +37,7 @@ export default function LeadHunterChat() {
 
   const [pendingPlan, setPendingPlan] = useState<Plan | null>(null);
   const [preview, setPreview] = useState<Row[]>([]);
+  const [constructedUrl, setConstructedUrl] = useState<string>(""); // NEW
   const [runningPreview, setRunningPreview] = useState(false);
 
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -54,53 +55,22 @@ export default function LeadHunterChat() {
     setThinking(true);
     setPendingPlan(null);
     setPreview([]);
+    setConstructedUrl("");
 
     try {
-      // ✅ Send a single message string that the backend expects
       const res = await fetch(`${API_BASE}/api/lead-hunter/ai/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, message: msg }),
+        body: JSON.stringify({ userId, messages: [...messages, { role: "user", text: msg }] }),
       });
-
-      const text = await res.text();
-      let j: any = {};
-      try { j = JSON.parse(text); } catch { j = { error: text }; }
-
+      const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Chat failed");
 
-      // New backend shape: { parsed, url, results }
-      if (j?.parsed) {
-        const parsed = j.parsed as {
-          type: "companies" | "people" | "jobs" | "posts";
-          keywords: string;
-          location?: string;
-          wantDM: boolean;
-        };
-
-        const plan: Plan = {
-          intent: parsed.type === "people" ? "people" : parsed.type === "jobs" ? "jobs" : parsed.type === "posts" ? "posts" : "companies",
-          query: parsed.keywords || "",
-          location: parsed.location || undefined,
-          needDecisionMakers: !!parsed.wantDM,
-        };
-        setPendingPlan(plan);
-
-        const locLabel = plan.location ? ` @ ${plan.location}` : "";
-        const dmLabel = plan.needDecisionMakers ? " (decision makers)" : "";
-        setMessages((m) => [
-          ...m,
-          { role: "assistant", text: `Got it → ${plan.intent}: ${plan.query}${locLabel}${dmLabel}\nClick Preview to continue.` },
-        ]);
-        return;
-      }
-
-      // Legacy shape compatibility (if you keep returning { type: "ask" | "confirm" } somewhere)
-      if (j.type === "ask") {
-        setMessages((m) => [...m, { role: "assistant", text: j.message }]);
-      } else if (j.type === "confirm") {
+      if (j.type === "confirm" && j.plan) {
         setPendingPlan(j.plan);
         setMessages((m) => [...m, { role: "assistant", text: j.summary || "Confirm?" }]);
+      } else if (j.type === "ask" && j.message) {
+        setMessages((m) => [...m, { role: "assistant", text: j.message }]);
       } else {
         setMessages((m) => [
           ...m,
@@ -120,18 +90,13 @@ export default function LeadHunterChat() {
 
     setRunningPreview(true);
     setPreview([]);
+    setConstructedUrl("");
 
     try {
-      // Backend /preview expects: { userId, mode, filtersOrQuery: { keywords } } or { userId, message }
-      const mode = pendingPlan.intent === "people" ? "people" : "companies"; // (extend to jobs/posts later)
-      const keywords = pendingPlan.location
-        ? `${pendingPlan.query} ${pendingPlan.location}`
-        : pendingPlan.query;
-
       const res = await fetch(`${API_BASE}/api/lead-hunter/ai/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, mode, filtersOrQuery: { keywords } }),
+        body: JSON.stringify({ userId, plan: pendingPlan }),
       });
 
       const text = await res.text();
@@ -144,17 +109,12 @@ export default function LeadHunterChat() {
       }
       if (!res.ok) throw new Error(j.error || "Preview failed");
 
-      // New preview shape: { ok, mode, preview: { finalUrl, title, countHint } }
-      const pv = j.preview || {};
-      const link = pv.finalUrl ? `\n${pv.finalUrl}` : "";
-      const count = typeof pv.countHint === "number" ? ` (count≈${pv.countHint})` : "";
+      setConstructedUrl(j.url || j.preview?.finalUrl || "");
+      setPreview(Array.isArray(j.results) ? j.results : []);
       setMessages((m) => [
         ...m,
-        { role: "assistant", text: `Preview ready for ${mode}${count}.${link}` },
+        { role: "assistant", text: `Preview ready (${(j.results || []).length} rows).` },
       ]);
-
-      // We don't have row extraction yet; keep table empty for now.
-      setPreview([]);
     } catch (e: any) {
       setMessages((m) => [...m, { role: "assistant", text: `Preview error: ${e.message}` }]);
     } finally {
@@ -237,8 +197,19 @@ export default function LeadHunterChat() {
 
       {/* Preview below chat */}
       <div className="card p-0 overflow-auto">
-        <div className="px-4 py-3 border-b">
+        <div className="px-4 py-3 border-b flex items-center justify-between">
           <h2 className="text-lg font-semibold">Preview</h2>
+          {constructedUrl && (
+            <a
+              href={constructedUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm text-brand-900 underline"
+              title="Open the constructed LinkedIn URL"
+            >
+              Open LinkedIn search
+            </a>
+          )}
         </div>
         <table className="table">
           <thead>
@@ -257,10 +228,17 @@ export default function LeadHunterChat() {
               preview.map((r, i) => (
                 <tr key={i}>
                   <td>
-                    <div className="font-medium">{r.company || "-"}</div>
-                    {r.company_linkedin && (
-                      <a className="text-xs text-brand-900" href={r.company_linkedin} target="_blank" rel="noreferrer">
-                        Company LI
+                    <div className="font-medium">
+                      {r.company || r.name || "-"}
+                    </div>
+                    {(r.company_linkedin || r.linkedin_url) && (
+                      <a
+                        className="text-xs text-brand-900"
+                        href={(r.company_linkedin || r.linkedin_url)!}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {r.company ? "Company LI" : "Profile"}
                       </a>
                     )}
                   </td>

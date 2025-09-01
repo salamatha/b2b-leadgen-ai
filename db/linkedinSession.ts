@@ -1,44 +1,55 @@
 // db/linkedinSession.ts
 import { prisma } from "./prisma.ts";
 
-type Cookie = {
-  name: string; value: string; domain: string; path: string;
-  expires?: number; httpOnly?: boolean; secure?: boolean;
-  sameSite?: "Lax" | "None" | "Strict";
-};
-type StorageState = { cookies?: Cookie[]; origins?: any[] };
-
-function hasLiAt(state?: StorageState | null) {
-  const li = state?.cookies?.find(c => c.name === "li_at");
-  return !!(li && li.value && li.domain?.includes("linkedin.com"));
+/**
+ * Return the stored Playwright storageState for a user (or null).
+ * Works even if user_id is NOT unique in the DB.
+ */
+export async function getLinkedInSession(userId: string) {
+  // prefer the most recently updated one if multiple rows exist
+  const row = await prisma.linkedin_sessions.findFirst({
+    where: { user_id: userId },
+    orderBy: { updated_at: "desc" },
+    select: { storage_state: true },
+  });
+  return row?.storage_state ?? null;
 }
 
-export async function getLinkedInSession(userId: string): Promise<StorageState | null> {
-  // Your table columns (from your message):
-  // id, user_id, created_at, updated_at, storage_state (Json)
-  const row = await prisma.linkedin_sessions.findUnique({
+/**
+ * Save/replace storageState for a user.
+ * If user_id is unique in your schema, this acts like UPSERT.
+ * If not unique, it updates latest row; if none, inserts a new one.
+ */
+export async function saveLinkedInSession(userId: string, storageState: unknown) {
+  // try update the most recent row
+  const latest = await prisma.linkedin_sessions.findFirst({
     where: { user_id: userId },
-    select: { storage_state: true }, // <-- only storage_state exists
+    orderBy: { updated_at: "desc" },
+    select: { id: true },
   });
 
-  const state = (row?.storage_state as any) ?? null;
-  if (!state || !Array.isArray(state.cookies)) return null;
-  return hasLiAt(state) ? state : null;
-}
+  if (latest?.id != null) {
+    await prisma.linkedin_sessions.update({
+      where: { id: latest.id },
+      data: { storage_state: storageState, updated_at: new Date() },
+    });
+    return;
+  }
 
-export async function saveLinkedInSession(userId: string, state: StorageState) {
-  await prisma.linkedin_sessions.upsert({
-    where: { user_id: userId },
-    update: { storage_state: state, updated_at: new Date() as any },
-    create: {
+  // no existing row -> insert
+  await prisma.linkedin_sessions.create({
+    data: {
       user_id: userId,
-      storage_state: state,
-      created_at: new Date() as any,
-      updated_at: new Date() as any,
+      storage_state: storageState as any,
+      created_at: new Date(),
+      updated_at: new Date(),
     },
   });
 }
 
+/**
+ * Remove all sessions for a user (robust even without unique constraint).
+ */
 export async function deleteLinkedInSession(userId: string) {
-  await prisma.linkedin_sessions.delete({ where: { user_id: userId } }).catch(() => {});
+  await prisma.linkedin_sessions.deleteMany({ where: { user_id: userId } });
 }

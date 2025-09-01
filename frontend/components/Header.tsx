@@ -10,7 +10,11 @@ const publicNav = [
 ];
 
 function isPrivatePath(pathname: string) {
-  return pathname === "/dashboard" || pathname.startsWith("/dashboard/") || pathname === "/agents";
+  return (
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/agents"
+  );
 }
 
 export default function Header() {
@@ -20,12 +24,18 @@ export default function Header() {
 
   useEffect(() => {
     setMounted(true);
-    setAuthed(!!localStorage.getItem("token"));
+    try {
+      setAuthed(!!localStorage.getItem("token"));
+    } catch {
+      setAuthed(false);
+    }
   }, []);
 
   const handleSignOut = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("userId");
+    try {
+      localStorage.removeItem("token");
+      localStorage.removeItem("userId");
+    } catch {}
     window.location.href = "/";
   };
 
@@ -33,7 +43,7 @@ export default function Header() {
   if (!mounted) {
     return (
       <header className="border-b bg-white/70 backdrop-blur supports-[backdrop-filter]:bg-white/60">
-        <div className="container flex items-center justify-between py-3">
+        <div className="container mx-auto flex items-center justify-between py-3 px-4">
           <span className="font-serif text-xl text-brand-900">B2B Leadgen AI</span>
           <div className="h-8 w-32" />
         </div>
@@ -43,8 +53,10 @@ export default function Header() {
 
   return (
     <header className="border-b bg-white/70 backdrop-blur supports-[backdrop-filter]:bg-white/60">
-      <div className="container flex items-center justify-between py-3">
-        <Link href="/" className="font-serif text-xl text-brand-900">B2B Leadgen AI</Link>
+      <div className="container mx-auto flex items-center justify-between py-3 px-4">
+        <Link href="/" className="font-serif text-xl text-brand-900">
+          B2B Leadgen AI
+        </Link>
 
         {!isPrivatePath(router.pathname) && (
           <nav className="hidden md:flex items-center gap-5 text-sm">
@@ -65,15 +77,23 @@ export default function Header() {
         <div className="flex items-center gap-3">
           {!authed ? (
             <>
-              <Link href="/auth/signin" className="btn btn-secondary">Sign in</Link>
-              <Link href="/auth/signup" className="btn btn-primary">Sign up</Link>
+              <Link href="/auth/signin" className="btn btn-secondary">
+                Sign in
+              </Link>
+              <Link href="/auth/signup" className="btn btn-primary">
+                Sign up
+              </Link>
             </>
           ) : (
             <>
               {!isPrivatePath(router.pathname) && (
-                <Link href="/dashboard" className="btn btn-secondary">Dashboard</Link>
+                <Link href="/dashboard" className="btn btn-secondary">
+                  Dashboard
+                </Link>
               )}
-              <button onClick={handleSignOut} className="btn btn-primary">Sign out</button>
+              <button onClick={handleSignOut} className="btn btn-primary">
+                Sign out
+              </button>
             </>
           )}
         </div>

@@ -1,21 +1,17 @@
 // server/routes/leadHunter.ts
 import express from "express";
 import { supabase } from "../db/supabase.ts";
-import {
-  previewSearch,
-  scrapeLinkedInSearch,
-  type Vertical as ScrapeVertical,
-} from "../../worker/src/scrapers/linkedin.ts";
+import { previewSearch, scrapeLinkedInSearch } from "../../worker/src/scrapers/linkedin.ts";
 import { huntDecisionMakers } from "../../worker/src/hunter/hunterFlow.ts";
+import { LinkedInSessionError } from "../../worker/src/utils/withLinkedIn.ts";
 
 const router = express.Router();
 
 type Vertical = "companies" | "people" | "jobs" | "posts";
 
 /* ----------------------------- helpers ----------------------------- */
-
 function cleanKeywords(msg: string) {
-  let s = msg.trim();
+  let s = String(msg || "").trim();
   s = s.replace(/^(find|show|get|i need|i want|please find|search)\b[:\s-]*/i, "");
   s = s.replace(/\b(with|including)\s+decision\s+makers?$/i, "").trim();
   s = s.replace(/\s+/g, " ");
@@ -28,204 +24,124 @@ function parseMessage(message: string): {
   location?: string;
   wantDM: boolean;
 } {
-  const msg = message.toLowerCase().trim();
+  const original = message.trim();
 
-  // Detect "with decision makers" first
-  const wantDM = /\bdecision\s+makers?\b/i.test(message);
-  let cleaned = message.replace(/\bwith decision makers?\b/i, "").trim();
+  // Detect & remove "with decision makers" first
+  const wantDM = /\bwith\s+decision\s+makers?\b/i.test(original);
+  const msgNoDM = original.replace(/\bwith\s+decision\s+makers?\b/i, "").trim();
 
-  // Extract "in <location>" only (stop at decision makers already removed)
+  // Determine vertical
+  const msgLower = msgNoDM.toLowerCase();
+  let type: Vertical = "companies";
+  if (/(people|profiles|persons|contacts)\b/.test(msgLower)) type = "people";
+  if (/\b(jobs?|hiring|openings)\b/.test(msgLower)) type = "jobs";
+  if (/\b(posts?|content)\b/.test(msgLower)) type = "posts";
+
+  // Extract trailing "in <location>"
   let location: string | undefined;
-  const m = /(.+?)\s+in\s+([a-z0-9 ,._-]+)$/i.exec(cleaned);
-  const baseText = m ? m[1] : cleaned;
+  const m = /(.+?)\s+in\s+([a-z0-9 ,._-]+)$/i.exec(msgNoDM);
+  const baseText = m ? m[1] : msgNoDM;
   if (m) location = m[2].trim();
 
-  // Detect type
-  let type: Vertical = "companies";
-  if (/(people|profiles|persons|contacts)\b/.test(msg)) type = "people";
-  if (/\b(jobs?|hiring|openings)\b/.test(msg)) type = "jobs";
-  if (/\b(posts?|content)\b/.test(msg)) type = "posts";
-
+  // Clean keywords (drop leading verbs etc.)
   const keywords = cleanKeywords(baseText);
+
   return { type, keywords, location, wantDM };
 }
 
 
 function buildUrl(type: Vertical, keywords: string, location?: string) {
-  const kw = keywords.trim();
-  const kwWithLoc = location ? `${kw} ${location.trim()}` : kw;
-  const q = encodeURIComponent(kw);
-  const qWithLoc = encodeURIComponent(kwWithLoc);
-
+  const q = encodeURIComponent((keywords || "").trim());
+  const kwWithLoc = location ? encodeURIComponent(`${(keywords || "").trim()} ${location.trim()}`) : q;
   switch (type) {
     case "people":
-      return `https://www.linkedin.com/search/results/people/?keywords=${qWithLoc}`;
+      return `https://www.linkedin.com/search/results/people/?keywords=${kwWithLoc}`;
     case "jobs":
       return `https://www.linkedin.com/jobs/search/?keywords=${q}${location ? `&location=${encodeURIComponent(location.trim())}` : ""}`;
     case "posts":
-      return `https://www.linkedin.com/search/results/content/?keywords=${qWithLoc}`;
+      return `https://www.linkedin.com/search/results/content/?keywords=${kwWithLoc}`;
     default:
     case "companies":
-      // no origin param → fewer homepage bounces
-      return `https://www.linkedin.com/search/results/companies/?keywords=${qWithLoc}`;
+      return `https://www.linkedin.com/search/results/companies/?keywords=${kwWithLoc}`;
   }
 }
 
-const toScrapeVertical = (v: Vertical): Exclude<ScrapeVertical, "jobs" | "posts"> =>
-  v === "people" ? "people" : "companies";
-
 /* ----------------------------- diagnostics ----------------------------- */
-
 router.get("/ping", (_req, res) => {
   res.json({ ok: true, route: "lead-hunter", tip: "POST /preview or /chat" });
 });
 
-/* ----------------------------- /preview ----------------------------- */
+/* ----------------------------- PREVIEW ----------------------------- */
 /**
  * POST /api/lead-hunter/preview
  * Body option A: { userId, mode: "companies"|"people", filtersOrQuery: { keywords: string } }
  * Body option B: { userId, message: "find fintech in india" }
  */
-async function handlePreview(req: express.Request, res: express.Response) {
+router.post("/preview", async (req, res) => {
   try {
-    const { userId } = req.body || {};
+    const { userId, mode, filtersOrQuery, message } = req.body || {};
     if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
 
-    // Accept either (mode + filtersOrQuery) or (message)
-    let mode: "companies" | "people" = "companies";
+    let vertical: "companies" | "people" = "companies";
     let urlOrQuery = "";
 
-    if (req.body?.message) {
-      const parsed = parseMessage(String(req.body.message));
-      mode = parsed.type === "people" ? "people" : "companies";
+    if (message) {
+      const parsed = parseMessage(String(message));
+      vertical = parsed.type === "people" ? "people" : "companies";
       urlOrQuery = parsed.location ? `${parsed.keywords} ${parsed.location}` : parsed.keywords;
     } else {
-      mode = req.body?.mode === "people" ? "people" : "companies";
-      const foq = req.body?.filtersOrQuery;
-      if (typeof foq === "string") {
-        urlOrQuery = foq;
-      } else if (foq && typeof foq === "object" && foq.keywords) {
-        urlOrQuery = String(foq.keywords);
-      } else if (foq && typeof foq === "object" && foq.url && /^https?:\/\//i.test(foq.url)) {
-        urlOrQuery = String(foq.url);
-      } else {
-        return res.status(400).json({ ok: false, error: "filtersOrQuery.keywords or message required" });
-      }
+      vertical = mode === "people" ? "people" : "companies";
+      if (typeof filtersOrQuery === "string") urlOrQuery = filtersOrQuery.trim();
+      else if (filtersOrQuery?.keywords) urlOrQuery = String(filtersOrQuery.keywords).trim();
+      else return res.status(400).json({ ok: false, error: "filtersOrQuery.keywords or message required" });
     }
 
-    // Preview (handles URL vs query, homepage bounce, redirect loops)
-    const preview = await previewSearch(userId, urlOrQuery, mode);
-    return res.json({ ok: true, mode, preview });
+    const preview = await previewSearch(String(userId), urlOrQuery, vertical);
+    return res.json({ ok: true, mode: vertical, preview });
   } catch (e: any) {
+    if (e instanceof LinkedInSessionError || /Session invalid/i.test(e?.message)) {
+      return res
+        .status(401)
+        .json({ ok: false, code: "LINKEDIN_SESSION_INVALID", error: e?.message || "LinkedIn session invalid" });
+    }
     console.error("lead-hunter/preview error:", e);
-    return res.status(500).json({ ok: false, error: e.message || "preview failed" });
+    return res.status(500).json({ ok: false, error: e?.message || "preview failed" });
   }
-}
+});
 
-/* ----------------------------- /chat ----------------------------- */
+/* ----------------------------- CHAT ----------------------------- */
 /**
  * POST /api/lead-hunter/chat
  * Body: { userId, message }
  */
-// tolerant /chat handler: accepts aliases for userId and message
-// server/routes/leadHunter.ts — replace only the handleChat function
-// server/routes/leadHunter.ts — replace ONLY this function
-async function handleChat(req: express.Request, res: express.Response) {
-  try {
-    const b = (req.body ?? {}) as Record<string, any>;
-    const q = (req.query ?? {}) as Record<string, any>;
-    const h = req.headers;
+router.post("/chat", async (req, res) => {
+  const { userId, message, messages } = req.body || {};
 
-    // Accept common aliases for userId
-    const userId = String(
-      b.userId ?? b.userid ?? b.user_id ?? q.userId ?? q.userid ?? q.user_id ?? h["x-user-id"] ?? ""
-    ).trim();
-
-    // --- NEW: derive message from various shapes ---
-    let message = String(b.message ?? b.text ?? b.query ?? b.q ?? q.message ?? q.text ?? q.query ?? q.q ?? "").trim();
-
-    // If a chat transcript is provided, take the latest non-empty "user" message
-    if ((!message || message.length < 2) && Array.isArray(b.messages)) {
-      // Prefer the last item with role === "user"; fall back to last item with a "text" or "content" field
-      const msgs = b.messages as Array<any>;
-      const lastUser = [...msgs].reverse().find(m => (m?.role || "").toLowerCase() === "user" && (m?.text || m?.content || "").trim().length > 0);
-      const lastAny  = [...msgs].reverse().find(m => (m?.text || m?.content || "").trim().length > 0);
-      const pick = lastUser ?? lastAny;
-      if (pick) {
-        message = String(pick.text ?? pick.content ?? "").trim();
-      }
-    }
-
-    if (!userId || !message) {
-      return res.status(400).json({
-        error: "userId and message required",
-        hint: {
-          expected: { userId: "UUID", message: "find companies fintech in india" },
-          alsoAccepted: {
-            userId: ["userId", "userid", "user_id", "x-user-id header"],
-            message: ["message", "text", "query", "q", "messages[].text/content (latest user)"]
-          }
-        }
-      });
-    }
-
-    // Parse the natural language into type/keywords/location
-    const parsed = parseMessage(message);
-    const url = buildUrl(parsed.type as any, parsed.keywords, parsed.location);
-
-    // Resilient scrape → preview-like shape
-    const vertical: "companies" | "people" = parsed.type === "people" ? "people" : "companies";
-    const base = await scrapeLinkedInSearch(userId, url, vertical, true);
-
-    const baseResults = [{ title: base.title, url: base.finalUrl, preview: base.preview }];
-
-    let enriched: any[] = [];
-    if (parsed.type === "companies" && parsed.wantDM) {
-      const companies = baseResults
-        .map((r) => ({ company: r.title || "", linkedin_url: r.url }))
-        .filter((x) => x.company)
-        .slice(0, 5);
-
-      enriched = await huntDecisionMakers({
-        userId,
-        companies,
-        location: parsed.location,
-        headless: true,
-        perCompany: 5,
-      });
-    } else {
-      enriched = baseResults;
-    }
-
-    // best-effort persistence
-    try {
-      await supabase.from("lead_hunter_queries").insert({
-        user_id: userId,
-        message,
-        parsed: parsed as any,
-        url_used: url,
-        results_count: enriched.length,
-      });
-    } catch (err) {
-      console.warn("lead_hunter_queries insert warning:", err);
-    }
-
-    return res.json({ parsed, url, results: enriched });
-  } catch (e: any) {
-    console.error("lead-hunter/chat error:", e);
-    return res.status(500).json({ error: e.message || "chat failed" });
+  // Support both formats: { message } or { messages: [...] }
+  let finalMessage = message;
+  if (!finalMessage && Array.isArray(messages) && messages.length > 0) {
+    const last = messages[messages.length - 1];
+    finalMessage = last?.text || "";
   }
-}
 
+  if (!userId || !finalMessage) {
+    return res.status(400).json({ error: "userId and message required" });
+  }
 
+  // Now use finalMessage instead of message
+  const parsed = parseMessage(finalMessage);
+  const url = buildUrl(parsed.type, parsed.keywords, parsed.location);
 
-/* ----------------------------- /save-from-chat ----------------------------- */
+  return res.json({ ok: true, parsed, url });
+});
 
-async function handleSaveFromChat(req: express.Request, res: express.Response) {
+/* ----------------------------- SAVE FROM CHAT ----------------------------- */
+router.post("/save-from-chat", async (req, res) => {
   try {
     const { userId, name, lastMessage } = req.body || {};
-    if (!userId || !name || !lastMessage)
+    if (!userId || !name || !lastMessage) {
       return res.status(400).json({ error: "userId, name, lastMessage required" });
+    }
 
     const parsed = parseMessage(String(lastMessage));
     const url = buildUrl(parsed.type, parsed.keywords, parsed.location);
@@ -241,26 +157,13 @@ async function handleSaveFromChat(req: express.Request, res: express.Response) {
       })
       .select("*")
       .maybeSingle();
-
     if (error) throw error;
 
     return res.json({ success: true, agent: data });
   } catch (e: any) {
     console.error("save-from-chat error:", e);
-    return res.status(500).json({ error: e.message || "save-from-chat failed" });
+    return res.status(500).json({ error: e?.message || "save-from-chat failed" });
   }
-}
-
-/* ----------------------------- routes ----------------------------- */
-
-// Primary
-router.post("/preview", handlePreview);
-router.post("/chat", handleChat);
-router.post("/save-from-chat", handleSaveFromChat);
-
-// Aliases used by some UIs (fixes "Not Found")
-router.post("/ai/preview", handlePreview);
-router.post("/ai/chat", handleChat);
-router.post("/ai/save-from-chat", handleSaveFromChat);
+});
 
 export default router;

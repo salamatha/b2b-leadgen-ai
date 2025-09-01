@@ -13,7 +13,7 @@ export default function SignIn() {
 
   // If already logged in, go straight to dashboard
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     if (token) router.replace("/dashboard");
   }, [router]);
 
@@ -21,6 +21,7 @@ export default function SignIn() {
     e.preventDefault();
     setBusy(true);
     setErrMsg(null);
+
     try {
       const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: "POST",
@@ -28,7 +29,7 @@ export default function SignIn() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      const text = await res.text(); // read as text first (more robust)
+      const text = await res.text(); // more robust than res.json()
       let json: any;
       try {
         json = JSON.parse(text);
@@ -43,8 +44,6 @@ export default function SignIn() {
       // Persist and redirect
       localStorage.setItem("token", json.token);
       localStorage.setItem("userId", json.userId);
-
-      // Hard navigation ensures all auth-driven UI updates
       window.location.href = "/dashboard";
     } catch (e: any) {
       setErrMsg(e.message || "Login failed");
@@ -77,6 +76,7 @@ export default function SignIn() {
             autoComplete="email"
             required
           />
+
           <input
             type="password"
             className="input"
@@ -87,6 +87,7 @@ export default function SignIn() {
             required
             minLength={6}
           />
+
           <button className="btn btn-primary w-full" disabled={busy}>
             {busy ? "Signing in..." : "Sign in"}
           </button>
