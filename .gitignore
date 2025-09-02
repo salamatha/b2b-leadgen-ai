@@ -11,4 +11,5 @@ dist/
 *.env.local
 server/.env
 frontend/.env.local
+env-template.txt
 
