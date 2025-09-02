@@ -13,3 +13,8 @@ server/.env
 frontend/.env.local
 env-template.txt
 
+.env
+**/.env
+*.env.local
+server/.env
+frontend/.env.local
