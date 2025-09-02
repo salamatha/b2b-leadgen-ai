@@ -5,7 +5,10 @@
   "description": "This zip contains a minimal scaffold for the B2B Lead Generation SaaS described in the project document. It includes: - frontend/ : minimal Next.js placeholders and a stub /api/chat endpoint - worker/ : Playwright worker stub that scrapes a URL and logs output - scripts/setup_db.sql : SQL to create minimal tables in Supabase - infra/ : minimal vercel.json example",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "login:once": "tsx scripts/login-once.ts",
+    "smoke:people": "tsx scripts/smoke-people.ts",
+    "trace:show": "playwright show-trace artifacts/trace-*.zip"
   },
   "repository": {
     "type": "git",
@@ -40,6 +43,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "prisma": "^6.15.0",
     "ts-node": "^10.9.2",
+    "tsx": "^4.19.2",
     "typescript": "^5.9.2"
   }
 }

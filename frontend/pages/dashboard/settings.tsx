@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import DashLayout from "../../components/DashLayout";
+import SessionManager from "../../components/SessionManager";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
 
@@ -9,6 +10,7 @@ export default function Settings() {
 
   const [status, setStatus] = useState<{connected: boolean|null, reason?: string}>({ connected: null });
   const [checking, setChecking] = useState(false);
+  const [selectedSessionId, setSelectedSessionId] = useState("");
 
   const [smtp, setSmtp] = useState({
     host: "",
@@ -103,6 +105,18 @@ export default function Settings() {
   return (
     <DashLayout>
       <h1 className="text-2xl font-serif text-brand-900 mb-6">Settings</h1>
+
+      {/* LinkedIn Session Management */}
+      {userId && (
+        <section className="card p-5 mb-6">
+          <h2 className="text-lg font-semibold mb-4">LinkedIn Session Management</h2>
+          <SessionManager
+            userId={userId}
+            selectedSessionId={selectedSessionId}
+            onSessionSelect={setSelectedSessionId}
+          />
+        </section>
+      )}
 
       <div className="grid md:grid-cols-2 gap-6">
         {/* LinkedIn */}

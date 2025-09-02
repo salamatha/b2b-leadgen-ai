@@ -9,16 +9,19 @@ datasource db {
 }
         
 model agents {
-  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id     String?     @db.Uuid
-  name        String?
-  description String?
-  type        String?
-  config      Json?
-  created_at  DateTime?   @default(now()) @db.Timestamptz(6)
-  search_url  String?
-  updated_at  DateTime?   @default(now()) @db.Timestamptz(6)
-  schedules   schedules[]
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String?     @db.Uuid
+  name              String?
+  description       String?
+  type              String?
+  config            Json?
+  created_at        DateTime?   @default(now()) @db.Timestamptz(6)
+  search_url        String?
+  updated_at        DateTime?   @default(now()) @db.Timestamptz(6)
+  linkedin_session_id String?   @db.Uuid // Reference to linkedin_sessions
+  schedules         schedules[]
+  
+  @@index([linkedin_session_id], map: "agents_linkedin_session_idx")
 }
 
 model api_connections {
@@ -86,12 +89,19 @@ model leads {
 }
 
 model linkedin_sessions {
-  id            Int       @id @default(autoincrement())
-  user_id       String    @unique @db.Uuid
-  created_at    DateTime? @default(now()) @db.Timestamp(6)
-  updated_at    DateTime? @default(now()) @updatedAt @db.Timestamp(6)
-  storage_state Json
-  session_json  Json?
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String    @db.Uuid
+  name          String    // User-friendly name for the session
+  email         String?   // LinkedIn email associated with this session
+  is_active     Boolean   @default(true)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+  storage_state Json      // Playwright storage state
+  session_json  Json?     // Additional session metadata
+  last_used_at  DateTime? @db.Timestamptz(6)
+  
+  @@index([user_id], map: "linkedin_sessions_user_idx")
+  @@index([user_id, is_active], map: "linkedin_sessions_user_active_idx")
 }
 
 model outreach_campaigns {

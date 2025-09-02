@@ -1,18 +1,38 @@
 // frontend/pages/index.tsx
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import { useAuth } from "../lib/auth";
 
 export default function Home() {
   const router = useRouter();
+  const { userId } = useAuth();
+  const [backendOk, setBackendOk] = useState<boolean | null>(null);
 
   useEffect(() => {
-    // If token exists, go to dashboard
+    // Check if user is logged in but don't redirect
     const token = localStorage.getItem("token");
-    if (token) {
-      router.push("/dashboard");
+    if (token && !userId) {
+      // Wait for auth context to load
+      return;
     }
-  }, [router]);
+  }, [router, userId]);
+
+  // Connection Status check
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/_ping", { method: "POST" });
+        if (alive) setBackendOk(r.ok);
+      } catch { 
+        if (alive) setBackendOk(false); 
+      }
+      if (alive) setTimeout(tick, 30000);
+    };
+    tick();
+    return () => { alive = false; };
+  }, []);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -26,14 +46,71 @@ export default function Home() {
             Automate LinkedIn prospecting, outreach, and engagement with your
             personal AI agents.
           </p>
-          <Link
-            href="/auth/signin"
-            className="px-6 py-3 bg-white text-indigo-600 font-semibold rounded-lg shadow hover:bg-gray-100"
-          >
-            Get Started
-          </Link>
+          
+          {/* Connection Status Badge */}
+          <div className="mb-6 flex justify-center">
+            <div className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
+              backendOk === null ? 'bg-yellow-100 text-yellow-800' :
+              backendOk ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+            }`}>
+              <span className="mr-2">
+                {backendOk === null ? '⏳' : backendOk ? '✅' : '❌'}
+              </span>
+              {backendOk === null ? 'Checking connection...' :
+               backendOk ? 'Backend connected' : 'Backend disconnected'}
+            </div>
+            {backendOk === false && (
+              <div className="ml-2 text-sm text-yellow-200">
+                (Restart backend on port 4000)
+              </div>
+            )}
+          </div>
+
+          {!userId ? (
+            <Link
+              href="/auth/signin"
+              className="px-6 py-3 bg-white text-indigo-600 font-semibold rounded-lg shadow hover:bg-gray-100"
+            >
+              Get Started
+            </Link>
+          ) : (
+            <div className="space-x-4">
+              <Link
+                href="/dashboard"
+                className="px-6 py-3 bg-white text-indigo-600 font-semibold rounded-lg shadow hover:bg-gray-100"
+              >
+                Go to Dashboard
+              </Link>
+              <span className="text-white text-lg">
+                Welcome back! Manage your LinkedIn sessions below.
+              </span>
+            </div>
+          )}
         </div>
       </section>
+
+      {/* LinkedIn Search Section - Only for logged-in users */}
+      {userId && (
+        <section className="py-16 bg-white">
+          <div className="container mx-auto px-6">
+            <h2 className="text-3xl font-bold mb-8 text-center">LinkedIn People Search</h2>
+            <div className="max-w-4xl mx-auto">
+                            <div className="mb-8 bg-blue-50 p-6 rounded-lg">
+                <h3 className="text-lg font-semibold mb-4">Session Required</h3>
+                <p className="text-gray-600 mb-4">
+                  To search LinkedIn, you need to create and manage sessions in the Settings page.
+                </p>
+                <Link
+                  href="/dashboard/settings"
+                  className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Go to Settings
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* About Section */}
       <section id="about" className="py-16 bg-white">
