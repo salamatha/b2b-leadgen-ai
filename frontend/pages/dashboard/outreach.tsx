@@ -9,7 +9,7 @@ function OutreachInner() {
   const send = async () => {
     const token = localStorage.getItem("token");
     if (!token) return (window.location.href="/auth/signin");
-    const res = await fetch("http://localhost:4000/api/outreach/send", {
+    const res = await fetch("/api/outreach/send", {
       method:"POST",
       headers:{ "Content-Type":"application/json", Authorization:`Bearer ${token}` },
       body: JSON.stringify({ to_email, subject, body }),

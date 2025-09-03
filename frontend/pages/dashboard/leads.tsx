@@ -4,13 +4,13 @@ export default function LeadsPage() {
   const [results, setResults] = useState<any[]>([]);
 
   const runNow = async () => {
-    const res = await fetch("http://localhost:4000/api/linkedin/run", { method: "POST" });
+    const res = await fetch("/api/linkedin/run", { method: "POST" });
     const data = await res.json();
     setResults(data);
   };
 
   const downloadCSV = () => {
-    window.location.href = "http://localhost:4000/api/export/leads.csv";
+    window.location.href = "/api/export/leads.csv";
   };
 
   return (

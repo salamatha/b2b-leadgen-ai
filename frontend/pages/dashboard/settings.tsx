@@ -1,15 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import DashLayout from "../../components/DashLayout";
 import SessionManager from "../../components/SessionManager";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
+import SessionGrid from "../../components/SessionGrid";
 
 export default function Settings() {
   const userId =
     typeof window !== "undefined" ? localStorage.getItem("userId") : null;
 
-  const [status, setStatus] = useState<{connected: boolean|null, reason?: string}>({ connected: null });
-  const [checking, setChecking] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState("");
 
   const [smtp, setSmtp] = useState({
@@ -24,50 +21,12 @@ export default function Settings() {
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [smtpMsg, setSmtpMsg] = useState<string | null>(null);
 
-  useEffect(() => { if (userId) checkLI(); }, [userId]);
-
-  const checkLI = async () => {
-    if (!userId) return;
-    setChecking(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/linkedin/status?userId=${userId}`);
-      const j = await res.json();
-      setStatus({ connected: !!j.connected, reason: j.reason });
-    } catch {
-      setStatus({ connected: false, reason: "request_failed" });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const openLinkedInLogin = async () => {
-    if (!userId) return;
-    await fetch(`${API_BASE}/api/linkedin/open-login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId }),
-    });
-    alert("A browser opened on the backend host. Complete LinkedIn login (2FA, etc). Then click 'Check status'.");
-  };
-
-  const forceLogout = async () => {
-    if (!userId) return;
-    if (!confirm("This will clear your saved LinkedIn cookies. Continue?")) return;
-    await fetch(`${API_BASE}/api/linkedin/force-logout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId }),
-    });
-    setStatus({ connected: false, reason: "cleared" });
-    alert("Cleared. Now click Connect / Reconnect and log in again.");
-  };
-
   const saveSmtp = async () => {
     if (!userId) return;
     setSavingSmtp(true);
     setSmtpMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/api/smtp/save`, {
+      const res = await fetch(`/api/smtp/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, ...smtp }),
@@ -87,7 +46,7 @@ export default function Settings() {
     setTestingSmtp(true);
     setSmtpMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/api/smtp/test`, {
+      const res = await fetch(`/api/smtp/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, to: smtp.from_email || "you@example.com" }),
@@ -118,32 +77,14 @@ export default function Settings() {
         </section>
       )}
 
-      <div className="grid md:grid-cols-2 gap-6">
-        {/* LinkedIn */}
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold mb-2">LinkedIn Connection</h2>
-          <p className="text-sm text-slate-600 mb-3">
-            Connect your LinkedIn session once. We store an encrypted session to run scrapes.
-          </p>
-          <div className="flex items-center gap-3">
-            <button className="btn btn-secondary" onClick={checkLI} disabled={checking}>
-              {checking ? "Checking..." : "Check status"}
-            </button>
-            <span className={`badge ${status.connected ? "badge-success" : "badge-danger"}`}>
-              {status.connected === null ? "—" : status.connected ? "Connected" : "Not connected"}
-            </span>
-            {!status.connected && status.reason && (
-              <span className="text-xs text-slate-500">({status.reason})</span>
-            )}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <button className="btn btn-primary" onClick={openLinkedInLogin}>
-              Connect / Reconnect
-            </button>
-            <button className="btn" onClick={forceLogout}>Force logout (clear cookies)</button>
-          </div>
+      {/* LinkedIn Sessions Grid */}
+      {userId && (
+        <section className="card p-5 mb-6">
+          <SessionGrid />
         </section>
+      )}
 
+      <div className="grid md:grid-cols-2 gap-6">
         {/* SMTP */}
         <section className="card p-5">
           <h2 className="text-lg font-semibold mb-2">Email (SMTP)</h2>

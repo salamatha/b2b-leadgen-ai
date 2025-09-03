@@ -1,8 +1,6 @@
 import { useState } from "react";
 import Link from "next/link";
 
-const API_BASE = "http://localhost:4000"; // change if your server runs elsewhere
-
 export default function SignUp() {
   const [fullName, setFullName] = useState(""); // optional if your DB has full_name
   const [email, setEmail] = useState("");
@@ -22,7 +20,7 @@ export default function SignUp() {
       // Only send full_name if your DB has the column (recommended).
       if (fullName.trim()) body.full_name = fullName.trim();
 
-      const res = await fetch(`${API_BASE}/api/auth/signup`, {
+      const res = await fetch(`/api/auth/signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

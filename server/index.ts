@@ -26,6 +26,77 @@ function mkTmpDir(prefix: string) {
   return p;
 }
 
+function sleep(ms:number){ return new Promise(r=>setTimeout(r,ms)); }
+
+async function robustGoto(page: import("playwright").Page, url: string, opts: { attempts?: number, timeout?: number } = {}) {
+  const attempts = opts.attempts ?? 3;
+  const timeout = opts.timeout ?? 25000;
+  let lastErr: any = null;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+      await stabilize(page);   // ← NEW
+      return;
+    } catch (e: any) {
+      lastErr = e;
+      await sleep(700 + i * 400);
+    }
+  }
+  throw lastErr;
+}
+
+async function stabilize(page: import("playwright").Page, extraMs=800) {
+  // tolerate SPA churn; try to reach a quiet state
+  try { await page.waitForLoadState("domcontentloaded", { timeout: 15000 }); } catch {}
+  try { await page.waitForLoadState("networkidle", { timeout: 7000 }); } catch {}
+  await sleep(extraMs);
+}
+
+async function waitForLoggedInUI(page: import("playwright").Page, totalMs = 10*60*1000) {
+  const start = Date.now();
+  while (Date.now() - start < totalMs) {
+    // if nav is mid-flight, give it a moment
+    try { await page.waitForLoadState("domcontentloaded", { timeout: 3000 }); } catch {}
+    const url = page.url();
+    if (/linkedin\.com\/(feed|in|mynetwork|messaging|notifications|me)\b/i.test(url)) return true;
+    const sels = [
+      '[data-test-global-nav-link="profile-nav-item"]',
+      '[aria-label="Global navigation"]',
+      'a[href*="/mynetwork/"]',
+    ];
+    for (const sel of sels) {
+      const loc = page.locator(sel).first();
+      if (await loc.count().catch(()=>0)) return true;
+    }
+    if (/checkpoint|authwall/i.test(url)) {
+      await robustGoto(page, "https://www.linkedin.com/");
+    }
+    await sleep(600);
+  }
+  throw new Error("Timed out waiting for logged-in UI");
+}
+
+async function retryEval<T>(page: import("playwright").Page, fn: () => Promise<T>, attempts=4): Promise<T> {
+  let lastErr: any = null;
+  for (let i=1;i<=attempts;i++){
+    try {
+      // if a navigation is racing, wait to stabilize first
+      await stabilize(page, 300);
+      return await fn();
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      lastErr = e;
+      // classic Playwright error when nav happens mid-evaluate:
+      if (/Execution context was destroyed|Target closed|Navigation timeout/i.test(msg)) {
+        await sleep(400 + i*300);
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw lastErr;
+}
+
 async function getOwnLinkedInHandle(page: import("playwright").Page): Promise<string | null> {
   // --- 1) API-first: voyager /me (preferred)
   try {
@@ -149,11 +220,71 @@ app.headersTimeout = 125000;
 console.log("LOADED FILE:", __filename);
 
 // Add a simple health route
+app.get("/api/_ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
 app.post("/api/_ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
 
+// Add auth endpoints
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    
+    if (!email || !password) {
+      return res.status(400).json({ 
+        ok: false, 
+        error: "Email and password are required" 
+      });
+    }
+
+    // TODO: Replace with real authentication logic
+    // For now, accept any email/password as demo
+    if (email && password) {
+      return res.json({
+        ok: true,
+        token: "demo-token-" + Date.now(),
+        userId: "demo-user-" + email.replace(/[^a-zA-Z0-9]/g, ""),
+        message: "Demo login successful"
+      });
+    }
+  } catch (error: any) {
+    console.error("[auth:login] ERROR:", error);
+    return res.status(500).json({ 
+      ok: false, 
+      error: error?.message || "Login failed" 
+    });
+  }
+});
+
+app.post("/api/auth/signup", async (req, res) => {
+  try {
+    const { email, password, full_name } = req.body;
+    
+    if (!email || !password) {
+      return res.status(400).json({ 
+        ok: false, 
+        error: "Email and password are required" 
+      });
+    }
+
+    // TODO: Replace with real signup logic
+    // For now, accept any email/password as demo
+    return res.json({
+      ok: true,
+      token: "demo-token-" + Date.now(),
+      userId: "demo-user-" + email.replace(/[^a-zA-Z0-9]/g, ""),
+      message: "Demo signup successful"
+    });
+  } catch (error: any) {
+    console.error("[auth:signup] ERROR:", error);
+    return res.status(500).json({ 
+      ok: false, 
+      error: error?.message || "Signup failed" 
+    });
+  }
+});
+
 // Add in-memory progress store and a helper
-type SessProgress = { status: "idle"|"launching"|"waiting_login"|"saving"|"done"|"error", message?: string, sessionId?: string|null };
-let latestProgress: SessProgress = { status: "idle" };
+type SessProgress = { status: "launching"|"waiting_login"|"saving"|"done"|"error", message?: string, sessionId?: string|null };
+let latestProgress: SessProgress = { status: "launching", message: "Ready to start" };
 
 function setProgress(p: Partial<SessProgress>) {
   latestProgress = { ...latestProgress, ...p };
@@ -167,70 +298,139 @@ app.post("/api/linkedin-sessions", async (req, res) => {
   res.status(202).json({ ok: true, started: true });
 
   setImmediate(async () => {
+    // before launching, declare holders at the top of the setImmediate callback:
     let ctx: import("playwright").BrowserContext | null = null;
     let page: import("playwright").Page | null = null;
-    const TMP_DIR = mkTmpDir("pw-li-create-"); // ← fresh throwaway
+    let TMP_DIR: string | null = null;
+
     try {
+      // fresh temp profile every time
+      TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "pw-li-create-"));
       ctx = await chromium.launchPersistentContext(TMP_DIR, {
         headless: false,
         viewport: { width: 1366, height: 900 },
         locale: "en-US",
+        ignoreHTTPSErrors: true,
         args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-gpu"],
       });
+
+      ctx.on("close", () => console.warn("[create] context closed unexpectedly"));
       page = await ctx.newPage();
+      page.on("close", () => console.warn("[create] page closed unexpectedly"));
+      page.on("pageerror", (err) => console.warn("[create] pageerror:", err?.message || err));
+      page.on("crash", () => console.warn("[create] page crashed"));
 
-      // always force login; do NOT touch any local long-lived profile
-      setProgress({ status: "waiting_login", message: "Navigate to login…" });
-      await page.goto("https://www.linkedin.com/m/logout/", { waitUntil: "domcontentloaded" }).catch(() => {});
-      await page.goto("https://www.linkedin.com/login", { waitUntil: "domcontentloaded" });
-      await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
-      await Promise.race([
-        page.waitForSelector('[data-test-global-nav-link="profile-nav-item"]', { timeout: 10 * 60 * 1000 }),
-        page.waitForSelector('[aria-label="Global navigation"]', { timeout: 10 * 60 * 1000 }),
-        page.waitForSelector('a[href*="/mynetwork/"]', { timeout: 10 * 60 * 1000 }),
-      ]);
+      // Set sane defaults once on startup
+      page.setDefaultTimeout(20000);
+      page.setDefaultNavigationTimeout(30000);
 
-      // robust handle detection (your getOwnLinkedInHandle helper)
+      setProgress({ status: "waiting_login", message: "Opening LinkedIn login…" });
+      await robustGoto(page, "https://www.linkedin.com/m/logout/").catch(()=>{});
+      await robustGoto(page, "https://www.linkedin.com/login");
+      await robustGoto(page, "https://www.linkedin.com/");     // root is lighter than /feed
+      await waitForLoggedInUI(page, 10*60*1000);
+      await stabilize(page, 1000);
+
+      // ---- SAVE SESSION ----
       setProgress({ status: "saving", message: "Saving session..." });
       const state = await ctx.storageState();
       const cookies = state.cookies ?? [];
       const origins = (state as any).origins ?? [];
 
-      const handle = await getOwnLinkedInHandle(page); // must return your /in/<handle>
-      if (!handle) throw new Error("Could not determine signed-in LinkedIn handle");
+      // handle via Voyager API (already defined getOwnLinkedInHandle)
+      const handle = await retryEval(page, async () => await getOwnLinkedInHandle(page));
+      if (!handle) {
+        const artifactsDir = path.resolve("server/artifacts");
+        fs.mkdirSync(artifactsDir, { recursive: true });
+        const shot = path.join(artifactsDir, `handle-failure-${Date.now()}.png`);
+        await page.screenshot({ path: shot, fullPage: true }).catch(()=>{});
+        throw new Error(`Could not determine signed-in LinkedIn handle (see ${shot})`);
+      }
       const accountKey = `handle:${handle}`;
 
-      // UPSERT into public.sessions (user_id=text handle, account_key unique)
-      let sessionId: string | null = null;
-      if (!supabase) {
-        console.warn("[supabase] Not configured; skipping DB");
-      } else {
-        const payload = {
-          user_id: handle,          // TEXT handle (e.g., "sameer-gy-72a1b363")
-          account_key: accountKey,  // "handle:<handle>" (unique)
-          provider: "linkedin",
-          cookies,
-          origins,
-          note: req.body?.name || null,
-        };
-        const { data, error } = await supabase
+      // (optional) enrich display fields
+      await robustGoto(page, `https://www.linkedin.com/in/${handle}/`);
+      await stabilize(page, 800);
+      const profileMeta = await retryEval(page, async () => {
+        return await page.evaluate(() => {
+          const get = (sel: string, attr: "content" | "href" = "content") =>
+            (document.querySelector(sel) as any)?.[attr] || null;
+          return {
+            title: get('meta[property="og:title"]'),
+            image: get('meta[property="og:image"]'),
+            desc:  get('meta[property="og:description"]'),
+          };
+        });
+      });
+      const display_name = profileMeta?.title?.replace(/\s*\|\s*LinkedIn\s*$/i, "")?.trim() || null;
+      const avatar_url   = profileMeta?.image || null;
+      const headline     = profileMeta?.desc  || null;
+
+      const basePayload: any = {
+        user_id: handle,
+        account_key: `handle:${handle}`,
+        provider: "linkedin",
+        cookies,
+        origins,
+        note: req.body?.name || null,
+      };
+
+      // Only add extended fields if we have values (we'll try; if columns don't exist, we fallback)
+      const extendedPayload = {
+        ...basePayload,
+        ...(typeof display_name !== "undefined" ? { display_name } : {}),
+        ...(typeof avatar_url   !== "undefined" ? { avatar_url }   : {}),
+        ...(typeof headline     !== "undefined" ? { headline }     : {}),
+      };
+
+      let upsertData = null;
+      let upsertErr: any = null;
+
+      try {
+        const r1 = await supabase
           .from("sessions")
-          .upsert(payload, { onConflict: "account_key" })  // dedupe by handle
-          .select("id, user_id, account_key")
+          .upsert(extendedPayload, { onConflict: "account_key" })
+          .select("id")
           .single();
-        if (error) throw new Error(error.message);
-        console.log("[supabase] upsert ok:", data);
-        sessionId = (data as any)?.id ?? null;
+        upsertData = r1.data;
+        upsertErr = r1.error;
+      } catch (e: any) {
+        upsertErr = e;
       }
+
+      // If extended columns are missing, retry with base payload only
+      if (upsertErr && String(upsertErr.message || upsertErr).includes("does not exist")) {
+        const r2 = await supabase
+          .from("sessions")
+          .upsert(basePayload, { onConflict: "account_key" })
+          .select("id")
+          .single();
+        if (r2.error) throw new Error(r2.error.message);
+        upsertData = r2.data;
+        upsertErr = null;
+      }
+
+      if (upsertErr) throw new Error(upsertErr.message || String(upsertErr));
+      const sessionId = (upsertData as any)?.id ?? null;
       setProgress({ status: "done", message: "Session saved", sessionId });
-    } catch (e: any) {
-      console.error("[sessions:create] ERROR:", e?.stack || e?.message || e);
+
+      // now it's safe to close and cleanup
+      try { await page.close(); } catch {}
+      try { await ctx.close(); } catch {}
+      try { if (TMP_DIR) fs.rmSync(TMP_DIR, { recursive:true, force:true }); } catch {}
+    } catch (e:any) {
+      // before closing, capture a screenshot for debugging
+      try {
+        const artifactsDir = path.resolve("server/artifacts");
+        fs.mkdirSync(artifactsDir, { recursive: true });
+        if (page) await page.screenshot({ path: path.join(artifactsDir, `error-${Date.now()}.png`), fullPage:true });
+      } catch {}
+      console.error("[create] ERROR:", e?.stack || e?.message || e);
       setProgress({ status: "error", message: e?.message || "create failed" });
-    } finally {
+      // tidy up AFTER we've reported the error
       try { await page?.close(); } catch {}
       try { await ctx?.close(); } catch {}
-      // remove the temp profile so nothing persists locally
-      try { fs.rmSync(TMP_DIR, { recursive: true, force: true }); } catch {}
+      try { if (TMP_DIR) fs.rmSync(TMP_DIR, { recursive:true, force:true }); } catch {}
     }
   });
 });
@@ -242,15 +442,35 @@ app.get("/api/linkedin-sessions/status", (_req, res) => {
 
 // List recent sessions
 app.get("/api/linkedin-sessions", async (_req: Request, res: Response) => {
-  if (!supabase) return res.json({ ok: true, rows: [] });
-  const { data, error } = await supabase
-    .from("sessions")
-    .select("id, created_at, note, user_id, account_key")
-    .eq("provider", "linkedin")
-    .order("created_at", { ascending: false })
-    .limit(50);
-  if (error) return res.status(500).json({ ok: false, error: error.message });
-  res.json({ ok: true, rows: data ?? [] });
+  try {
+    if (!supabase) return res.json({ ok: true, rows: [] });
+
+    // Try selecting extended columns first
+    let sel =
+      "id, created_at, note, user_id, account_key, provider, display_name, avatar_url, headline";
+    let resp = await supabase
+      .from("sessions")
+      .select(sel)
+      .eq("provider", "linkedin")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+   if (resp.error?.message?.includes("does not exist")) {
+      // Fallback: select only base columns that always exist
+      sel = "id, created_at, note, user_id, account_key, provider";
+      resp = await supabase
+        .from("sessions")
+        .select(sel)
+        .eq("provider", "linkedin")
+        .order("created_at", { ascending: false })
+        .limit(100);
+    }
+
+    if (resp.error) return res.status(500).json({ ok: false, error: resp.error.message });
+    return res.json({ ok: true, count: (resp.data ?? []).length, rows: resp.data ?? [] });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: e?.message || "list failed" });
+  }
 });
 
 // Apply session to local profile
@@ -295,6 +515,69 @@ app.post("/api/linkedin-sessions/apply/:id", async (req: Request, res: Response)
     console.error("[sessions:apply] ERROR:", e?.stack || e?.message || e);
     return res.status(500).json({ ok: false, error: e?.message || "apply failed" });
   }
+});
+
+// Refresh session (re-login+update cookies & meta without creating duplicates)
+app.post("/api/linkedin-sessions/refresh/:id", async (req, res) => {
+  if (!supabase) return res.status(500).json({ ok:false, error:"Supabase not configured" });
+  const { data: row, error: gErr } = await supabase
+    .from("sessions").select("id, user_id").eq("id", req.params.id).single();
+  if (gErr || !row?.user_id) return res.status(404).json({ ok:false, error:"Session not found or missing handle" });
+
+  const handle = row.user_id;
+  // Use a tmp profile to avoid reusing local cookies
+  const os = await import("os"); const fs = await import("fs"); const path = await import("path");
+  const { chromium } = await import("playwright");
+  function mkTmp(prefix:string){ const p = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); return p; }
+  const TMP_DIR = mkTmp("pw-li-refresh-");
+  let ctx:any=null, page:any=null;
+  try {
+    ctx = await chromium.launchPersistentContext(TMP_DIR, { headless:false, args:["--disable-dev-shm-usage","--no-sandbox"] });
+    page = await ctx.newPage();
+    await page.goto("https://www.linkedin.com/login", { waitUntil:"domcontentloaded" });
+    await page.goto("https://www.linkedin.com/feed/", { waitUntil:"domcontentloaded" });
+    await Promise.race([
+      page.waitForSelector('[aria-label="Global navigation"]', { timeout: 10*60*1000 }),
+      page.waitForSelector('a[href*="/mynetwork/"]', { timeout: 10*60*1000 }),
+    ]);
+    // Go to profile for fresh meta
+    await page.goto(`https://www.linkedin.com/in/${handle}/`, { waitUntil:"domcontentloaded" });
+    const meta = await page.evaluate(() => {
+      const g=(s:string,a:any="content")=>(document.querySelector(s) as any)?.[a]||null;
+      return {
+        title: g('meta[property="og:title"]'),
+        image: g('meta[property="og:image"]'),
+        desc:  g('meta[property="og:description"]'),
+      };
+    });
+    const display_name = meta?.title?.replace(/\s*\|\s*LinkedIn\s*$/i, '')?.trim() || null;
+    const avatar_url = meta?.image || null;
+    const headline = meta?.desc || null;
+    const state = await ctx.storageState();
+    const cookies = state.cookies ?? [];
+    const origins = (state as any).origins ?? [];
+
+    const { error: uErr } = await supabase
+      .from("sessions")
+      .update({ cookies, origins, display_name, avatar_url, headline })
+      .eq("id", row.id);
+    if (uErr) return res.status(500).json({ ok:false, error: uErr.message });
+    res.json({ ok:true, refreshed: row.id });
+  } catch (e:any) {
+    res.status(500).json({ ok:false, error: e?.message || "refresh failed" });
+  } finally {
+    try { await page?.close(); } catch {}
+    try { await ctx?.close(); } catch {}
+    try { fs.rmSync(TMP_DIR, { recursive:true, force:true }); } catch {}
+  }
+});
+
+// Delete session (optional cleanup)
+app.delete("/api/linkedin-sessions/:id", async (req, res) => {
+  if (!supabase) return res.status(500).json({ ok:false, error:"Supabase not configured" });
+  const { error } = await supabase.from("sessions").delete().eq("id", req.params.id);
+  if (error) return res.status(500).json({ ok:false, error: error.message });
+  res.json({ ok:true, deleted: req.params.id });
 });
 
 // Keep app.listen(...) unchanged

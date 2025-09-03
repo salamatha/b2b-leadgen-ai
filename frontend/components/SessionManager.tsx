@@ -3,18 +3,15 @@
 import { useEffect, useState } from "react";
 
 type Progress =
-  | { status: "idle" | "launching" | "waiting_login" | "saving"; message?: string; sessionId?: string | null }
+  | { status: "launching" | "waiting_login" | "saving"; message?: string; sessionId?: string | null }
   | { status: "done"; message?: string; sessionId?: string | null }
   | { status: "error"; message?: string; sessionId?: string | null };
 
 export default function SessionManager() {
-  const [status, setStatus] = useState<string>("idle");
+  const [status, setStatus] = useState<string>("");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
-  const [sessions, setSessions] = useState<{id:string; created_at:string; note?:string|null; user_id?:string|null; account_key?:string|null}[]>([]);
-  const [loadingList, setLoadingList] = useState(false);
-  const [applyingId, setApplyingId] = useState<string | null>(null);
 
   // ping backend every 30s so we can show a green/red badge
   useEffect(() => {
@@ -32,33 +29,6 @@ export default function SessionManager() {
     return () => { alive = false; };
   }, []);
 
-  async function refreshSessions() {
-    setLoadingList(true);
-    try {
-      const r = await fetch("/api/linkedin-sessions");
-      const j = await r.json();
-      if (j?.ok) setSessions(j.rows || []);
-    } finally {
-      setLoadingList(false);
-    }
-  }
-
-  async function applySession(id: string) {
-    setApplyingId(id);
-    try {
-      const r = await fetch(`/api/linkedin-sessions/apply/${id}`, { method: "POST" });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
-      setStatus("✅ Session applied to local profile (.pw-li). Future scrapes will be logged in.");
-    } catch (e: any) {
-      setStatus(`❌ ${e?.message || "Apply failed"}`);
-    } finally {
-      setApplyingId(null);
-    }
-  }
-
-  useEffect(() => { refreshSessions(); }, []);
-
   const pollStatus = () => {
     let tries = 0;
     const id = setInterval(async () => {
@@ -71,7 +41,7 @@ export default function SessionManager() {
         if (p.status === "launching") setStatus(p.message || "Opening browser…");
         if (p.status === "waiting_login") setStatus(p.message || "Waiting for login…");
         if (p.status === "saving") setStatus(p.message || "Saving session…");
-        if (p.status === "done") { setStatus(p.message || "✅ Session saved"); setSessionId(p.sessionId ?? null); clearInterval(id); setBusy(false); refreshSessions(); }
+        if (p.status === "done") { setStatus(p.message || "✅ Session saved"); setSessionId(p.sessionId ?? null); clearInterval(id); setBusy(false); }
         if (p.status === "error") { setStatus(`❌ ${p.message || "Failed"}`); clearInterval(id); setBusy(false); }
       } catch { /* ignore transient errors */ }
       if (tries > 300) { // ~15 minutes
@@ -115,27 +85,6 @@ export default function SessionManager() {
       </button>
       <div style={{ marginTop: 8 }}>{status}</div>
       {sessionId && <div style={{ marginTop: 4 }}>Session ID: <code>{sessionId}</code></div>}
-      
-      <div style={{ marginTop: 16 }}>
-        <div style={{ fontWeight: 600, marginBottom: 6 }}>Saved Sessions</div>
-        <button onClick={refreshSessions} disabled={loadingList} style={{ marginBottom: 8 }}>
-          {loadingList ? "Loading..." : "Refresh"}
-        </button>
-        {sessions.length === 0 && <div>No sessions yet.</div>}
-        {sessions.length > 0 && (
-          <ul style={{ paddingLeft: 16 }}>
-            {sessions.map(s => (
-              <li key={s.id} style={{ marginBottom: 6 }}>
-                <code>{s.id}</code> &nbsp;•&nbsp; {new Date(s.created_at).toLocaleString()} &nbsp; 
-                {s.user_id ? `@${s.user_id}` : ""} &nbsp; {s.note ? `— ${s.note}` : ""}
-                &nbsp; <button onClick={() => applySession(s.id)} disabled={!!applyingId}>
-                  {applyingId === s.id ? "Applying..." : "Apply"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

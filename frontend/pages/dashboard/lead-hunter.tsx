@@ -2,8 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import DashLayout from "../../components/DashLayout";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
-
 type Msg = { role: "user" | "assistant"; text: string };
 type Plan = {
   intent: "companies" | "people" | "jobs" | "posts";
@@ -58,7 +56,7 @@ export default function LeadHunterChat() {
     setConstructedUrl("");
 
     try {
-      const res = await fetch(`${API_BASE}/api/lead-hunter/ai/chat`, {
+      const res = await fetch(`/api/lead-hunter/ai/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, messages: [...messages, { role: "user", text: msg }] }),
@@ -93,7 +91,7 @@ export default function LeadHunterChat() {
     setConstructedUrl("");
 
     try {
-      const res = await fetch(`${API_BASE}/api/lead-hunter/ai/preview`, {
+      const res = await fetch(`/api/lead-hunter/ai/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, plan: pendingPlan }),
@@ -129,7 +127,7 @@ export default function LeadHunterChat() {
 
     try {
       const lastUserMsg = [...messages].reverse().find((m) => m.role === "user")?.text || "";
-      const res = await fetch(`${API_BASE}/api/lead-hunter/save-from-chat`, {
+      const res = await fetch(`/api/lead-hunter/save-from-chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId, name, lastMessage: lastUserMsg }),
