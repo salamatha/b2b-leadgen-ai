@@ -3,28 +3,40 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "ts-node index.ts",
+    "dev": "node index.cjs",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node index.cjs",
+    "stop:server": "kill-port 4000",
+    "stop:all": "node -e \"require('child_process').exec(process.platform==='win32'?'taskkill /F /IM node.exe /T':'pkill -9 node')\" || exit 0",
+    "restart:server": "npm run stop:server && npm run dev:server",
+    "facets:sync": "ts-node --esm scripts/syncStaticFacets.ts",
+    "facets:check": "ts-node --esm scripts/checkFacetsSchema.ts",
+    "facets:test": "ts-node --esm scripts/testFacetsSchema.ts",
+    "test:connection": "ts-node --esm scripts/testConnection.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.15.0",
     "@supabase/supabase-js": "^2.56.1",
+    "@types/cors": "^2.8.19",
     "bcryptjs": "^3.0.2",
     "body-parser": "^2.2.0",
+    "busboy": "^1.6.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "json2csv": "^6.0.0-alpha.2",
     "jsonwebtoken": "^9.0.2",
     "node-cron": "^4.2.1",
+    "node-fetch": "^3.3.2",
     "nodemailer": "^7.0.6",
-    "openai": "^5.12.2",
+    "openai": "^5.19.1",
+    "pg": "^8.16.3",
     "playwright": "^1.55.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/express": "^5.0.3",
     "@types/node": "^24.3.0",
+    "@types/pg": "^8.15.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.2"
   },

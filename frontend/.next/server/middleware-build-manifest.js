@@ -19,10 +19,10 @@ self.__BUILD_MANIFEST = {
       "static/chunks/main.js",
       "static/chunks/pages/_error.js"
     ],
-    "/dashboard/settings": [
+    "/dashboard/hunter": [
       "static/chunks/webpack.js",
       "static/chunks/main.js",
-      "static/chunks/pages/dashboard/settings.js"
+      "static/chunks/pages/dashboard/hunter.js"
     ]
   },
   "ampFirstPages": []

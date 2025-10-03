@@ -1,13 +1,10 @@
 import { useState } from "react";
 import DashLayout from "../../components/DashLayout";
-import SessionManager from "../../components/SessionManager";
-import SessionGrid from "../../components/SessionGrid";
 
 export default function Settings() {
   const userId =
     typeof window !== "undefined" ? localStorage.getItem("userId") : null;
 
-  const [selectedSessionId, setSelectedSessionId] = useState("");
 
   const [smtp, setSmtp] = useState({
     host: "",
@@ -65,24 +62,6 @@ export default function Settings() {
     <DashLayout>
       <h1 className="text-2xl font-serif text-brand-900 mb-6">Settings</h1>
 
-      {/* LinkedIn Session Management */}
-      {userId && (
-        <section className="card p-5 mb-6">
-          <h2 className="text-lg font-semibold mb-4">LinkedIn Session Management</h2>
-          <SessionManager
-            userId={userId}
-            selectedSessionId={selectedSessionId}
-            onSessionSelect={setSelectedSessionId}
-          />
-        </section>
-      )}
-
-      {/* LinkedIn Sessions Grid */}
-      {userId && (
-        <section className="card p-5 mb-6">
-          <SessionGrid />
-        </section>
-      )}
 
       <div className="grid md:grid-cols-2 gap-6">
         {/* SMTP */}

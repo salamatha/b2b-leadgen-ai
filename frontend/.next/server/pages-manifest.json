@@ -2,5 +2,6 @@
   "/_app": "pages/_app.js",
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
-  "/dashboard/settings": "pages/dashboard/settings.js"
+  "/dashboard/hunter": "pages/dashboard/hunter.js",
+  "/api/linkedin/build": "pages/api/linkedin/build.js"
 }

@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 function isPrivatePath(pathname: string) {
   return pathname === "/dashboard"
     || pathname.startsWith("/dashboard/")
-    || pathname === "/lead-hunter";  // ✅ updated
+    || pathname === "/hunter";  // ✅ updated
 }
 
 const items = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/dashboard/lead-hunter", label: "Lead Hunter" },  // ✅ updated
+  { href: "/dashboard/hunter", label: "Lead Hunter" },  // ✅ updated
   { href: "/dashboard/outreach", label: "Outreach" },
   { href: "/dashboard/settings", label: "Settings" },
 ];

@@ -1,0 +1,28 @@
+{
+  "locations": {
+    "AUSTRALIA_ID": "101452733",
+    "INDIA_ID": "102713980",
+    "UNITED_STATES_ID": "103644278",
+    "GERMANY_ID": "101282230",
+    "UNITED_KINGDOM_ID": "101165590",
+    "UAE_ID": "104305776",
+    "SINGAPORE_ID": "106808692",
+    "SAUDI_ARABIA_ID": "105117694"
+  },
+  "industries": {
+    "IT_SERVICES_ID": "96",
+    "COMPUTER_SOFTWARE_ID": "4",
+    "CONSULTING_ID": "73",
+    "FINANCIAL_SERVICES_ID": "43",
+    "EDUCATION_ID": "69",
+    "STAFFING_ID": "85"
+  },
+  "companies": {
+    "MICROSOFT_ID": "1035",
+    "IBM_ID": "1009"
+  },
+  "members": {
+    "SAMPLE_MEMBER_ID": "ACoAABxxQhcBjvkbLfRlixybbIloFTihfpCuYV0"
+  }
+}
+
