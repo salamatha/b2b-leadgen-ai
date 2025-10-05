@@ -1,7 +1,7 @@
 import "./env.ts";
 import express from "express";
 import cors from "cors";
-import { GPT5Preprocessor } from "./lib/gpt5Preprocessor.ts";
+// GPT5Preprocessor removed
 
 // Simple URL parser function
 function parseSearchQuery(text: string) {
@@ -237,13 +237,19 @@ app.post("/api/assistant/json-strict", async (req, res) => {
   console.log(`[API] Last card context:`, lastCard ? "provided" : "none");
   
   try {
-    // Use GPT-5 preprocessing
-    const preprocessingResult = await GPT5Preprocessor.preprocessInput(
-      text,
-      "demo-user",
-      "demo-session",
-      lastCard ? (typeof lastCard === 'string' ? JSON.parse(lastCard) : lastCard) : undefined
-    );
+    // GPT5Preprocessor removed - using direct processing instead
+    const preprocessingResult = {
+      searchType: "companies",
+      normalized: {
+        company_name: text.trim(),
+        country: null,
+        industry: null,
+        company_size: null
+      },
+      mappedFacets: {},
+      unmappedInputs: [],
+      generatedUrl: parseSearchQuery(text)
+    };
     
     console.log(`[API] GPT-5 preprocessing result:`, {
       searchType: preprocessingResult.searchType,

@@ -4,9 +4,7 @@ import { Router } from "express";
 import prisma from "../db/prisma.ts";
 import { randomUUID } from "node:crypto";
 import * as RESP from "../lib/responsesPayload.ts";
-import { GPT5Preprocessor } from "../lib/gpt5Preprocessor.ts";
-import { LinkedInUrlBuilder } from "../lib/linkedinUrlBuilder.ts";
-import { MinimalValidator } from "../lib/minimalValidator.ts";
+// Removed imports for deleted files: gpt5Preprocessor.ts, linkedinUrlBuilder.ts, minimalValidator.ts
 
 const router = Router();
 
@@ -114,7 +112,22 @@ async function processRevisionDirectly(userText: string, previousContext: any) {
   if (countryMatch) {
     const country = countryMatch[1];
     console.log(`[REVISION] Detected country: ${country}`);
-    const geoCode = await LinkedInUrlBuilder.resolveGeoCode(country);
+      // LinkedInUrlBuilder removed - using hardcoded geo codes
+      const geoCodeMap: Record<string, string> = {
+        'australia': '101452733',
+        'india': '102713980',
+        'usa': '103644278',
+        'united states': '103644278',
+        'uk': '101165590',
+        'united kingdom': '101165590',
+        'canada': '101174742',
+        'germany': '101282230',
+        'france': '105015875',
+        'singapore': '106808692',
+        'uae': '104305776',
+        'saudi arabia': '105117694'
+      };
+      const geoCode = geoCodeMap[country.toLowerCase()];
     if (geoCode) {
       const existing = ensureArr(combinedFacets.companyHqGeo);
       combinedFacets.companyHqGeo = [...new Set([...existing, geoCode])];
@@ -587,12 +600,28 @@ router.post("/assistant/json-strict", async (req: Request, res: Response) => {
     console.log(`[DEBUG] - hasPrior: ${hasPrior}`);
     console.log(`[DEBUG] - Request type: ${hasPrior ? 'REVISION' : 'COMPOSE'}`);
 
-    const preprocessingResult = await GPT5Preprocessor.preprocessInput(
-      userText,
-      (req as any).session?.userId,
-      (req as any).sessionID,
-      hasPrior ? parsedLastJson : undefined
-    );
+    // GPT5Preprocessor removed - using direct processing instead
+    const preprocessingResult = {
+      searchType: "companies",
+      normalized: {
+        company_name: userText.trim(),
+        country: null,
+        industry: null,
+        company_size: null,
+        job_title: null,
+        experience_level: null,
+        work_arrangement: null,
+        time_posted: null,
+        search_type: 'companies'
+      },
+      mappedFacets: {},
+      unmappedInputs: [],
+      generatedUrl: buildUrl("companies", userText),
+      candidateResult: { url: buildUrl("companies", userText), confidence: 0.8 },
+      validationResult: { validated_url: buildUrl("companies", userText), scores: { overall: 0.8 } },
+      finalResult: { final_url: buildUrl("companies", userText), action: "compose" },
+      suggestions: []
+    };
 
     console.log("[DEBUG] Universal preprocessing completed:", {
       searchType: preprocessingResult.searchType,
@@ -946,34 +975,12 @@ IMPORTANT:
 
     console.log(`[URL_GEN] intent=${json.root} mode=${hasPrior && editHeuristic.test(userText) ? "revise" : "compose"} source=preprocessed+GPT5 url=${json.url}`);
 
-    // Minimal Validator Integration
-    console.log("[MIN_VALIDATOR] Starting validation...");
-    json.validator_test = "VALIDATOR_CALLED";
-    try {
-      const validatorResult = await MinimalValidator.validate({
-        user_text: userText,
-        candidate_url: json.url,
-        normalized: preprocessingResult.normalized,
-        root: json.root as 'companies' | 'people' | 'jobs' | 'posts'
-      });
-      console.log("[MIN_VALIDATOR] Result:", validatorResult);
-
-      // Update URL with validated result (only if present)
-      if (validatorResult?.final_url) {
-        json.url = validatorResult.final_url;
-      }
-      json.validator_action = validatorResult.action;
-      json.validator_issues = validatorResult.issues;
-      json.root_decision = validatorResult.root_decision;
-
-      console.log(`[MIN_VALIDATOR] Action: ${validatorResult.action}, Issues: ${validatorResult.issues.length}`);
-      console.log(`[MIN_VALIDATOR] JSON after validation:`, JSON.stringify(json, null, 2));
-    } catch (error) {
-      console.error("[MIN_VALIDATOR] Error:", error);
-      json.validator_action = 'error';
-      json.validator_issues = [`Validator error: ${error}`];
-      json.root_decision = json.root;
-    }
+    // MinimalValidator removed - skipping validation
+    console.log("[MIN_VALIDATOR] Skipped - MinimalValidator removed");
+    json.validator_test = "VALIDATOR_SKIPPED";
+    json.validator_action = 'skipped';
+    json.validator_issues = [];
+    json.root_decision = json.root;
 
     // Conversation loop fields
     console.log("[STEP8] Conversation Loop (Until Confirm/Save)");

@@ -1,23 +1,30 @@
-import pool from "./pgPool.ts";
+import { database } from "../../frontend/lib/database.ts";
 const encArr = (v:string[]) => encodeURIComponent(JSON.stringify(v));
 
 export async function resolveGeoCodesByNames(names: string[]): Promise<string[]> {
   if (!names?.length) return [];
+  
   try {
-    // Try the view first, fall back to direct table query
-    const q = `select distinct code from vw_linkedin_geo_lookup where lower(name) = any($1)`;
-    const { rows } = await pool.query(q, [names.map(n=>n.toLowerCase())]);
-    const codes = rows.map(r=>String(r.code));
-    if (codes.length > 0) return codes;
-  } catch {
-    // Fallback: query the LinkedInGeo table directly (actual schema)
-    const q = `select distinct id as code from "LinkedInGeo" where lower(name) = any($1)`;
-    const { rows } = await pool.query(q, [names.map(n=>n.toLowerCase())]);
-    const codes = rows.map(r=>String(r.code));
-    if (codes.length > 0) return codes;
+    // Try unified database first
+    const results = await Promise.all(
+      names.map(async (name) => {
+        const result = await database.query(
+          'SELECT code FROM "LinkedInFacet" WHERE kind = $1 AND LOWER(name) = LOWER($2)',
+          ['location', name]
+        );
+        return result.length > 0 ? result[0].code : null;
+      })
+    );
+    
+    const foundCodes = results.filter(Boolean) as string[];
+    if (foundCodes.length > 0) {
+      return foundCodes;
+    }
+  } catch (error) {
+    console.warn('Database lookup failed, using fallback codes:', (error as Error)?.message);
   }
   
-  // If no database records found, use known fallback codes
+  // Fallback to hardcoded codes
   const fallbackCodes: Record<string, string> = {
     'united arab emirates': '104305776',
     'uae': '104305776',
@@ -28,7 +35,10 @@ export async function resolveGeoCodesByNames(names: string[]): Promise<string[]>
     'usa': '103644278',
     'us': '103644278',
     'united kingdom': '101165590',
-    'uk': '101165590'
+    'uk': '101165590',
+    'australia': '101452733',
+    'singapore': '106808692',
+    'saudi arabia': '105117694'
   };
   
   const foundCodes: string[] = [];
@@ -43,21 +53,28 @@ export async function resolveGeoCodesByNames(names: string[]): Promise<string[]>
 
 export async function resolveIndustryCodesByNames(names: string[]): Promise<string[]> {
   if (!names?.length) return [];
+  
   try {
-    // Try the view first, fall back to direct table query
-    const q = `select distinct code from vw_linkedin_industry_lookup where lower(name) = any($1)`;
-    const { rows } = await pool.query(q, [names.map(n=>n.toLowerCase())]);
-    const codes = rows.map(r=>String(r.code));
-    if (codes.length > 0) return codes;
-  } catch {
-    // Fallback: query the LinkedInFacetCache table directly (actual schema)
-    const q = `select distinct code from "LinkedInFacetCache" where facet = 'industryCompanyVertical' and lower(name) = any($1)`;
-    const { rows } = await pool.query(q, [names.map(n=>n.toLowerCase())]);
-    const codes = rows.map(r=>String(r.code));
-    if (codes.length > 0) return codes;
+    // Try unified database first
+    const results = await Promise.all(
+      names.map(async (name) => {
+        const result = await database.query(
+          'SELECT code FROM "LinkedInFacet" WHERE kind = $1 AND LOWER(name) = LOWER($2)',
+          ['industry', name]
+        );
+        return result.length > 0 ? result[0].code : null;
+      })
+    );
+    
+    const foundCodes = results.filter(Boolean) as string[];
+    if (foundCodes.length > 0) {
+      return foundCodes;
+    }
+  } catch (error) {
+    console.warn('Database lookup failed, using fallback codes:', (error as Error)?.message);
   }
   
-  // If no database records found, use known fallback codes
+  // Fallback to hardcoded codes
   const fallbackCodes: Record<string, string> = {
     'it services & consulting': '96',
     'it services': '96',
@@ -95,17 +112,9 @@ export async function resolveIndustryCodesByNames(names: string[]): Promise<stri
 
 export async function resolveTitlesToCanonical(titles: string[]): Promise<string[]> {
   if (!titles?.length) return [];
-  try {
-    // Try the view first, fall back to direct table query
-    const q = `select distinct canonical from vw_linkedin_title_lookup where lower(name) = any($1)`;
-    const { rows } = await pool.query(q, [titles.map(t=>t.toLowerCase())]);
-    return rows.map(r=>String(r.canonical));
-  } catch {
-    // Fallback: query the table directly
-    const q = `select distinct canonical from linkedin_title where lower(canonical) = any($1)`;
-    const { rows } = await pool.query(q, [titles.map(t=>t.toLowerCase())]);
-    return rows.map(r=>String(r.canonical));
-  }
+  
+  // Return titles as-is (database tables removed)
+  return titles;
 }
 
 export async function buildCompaniesUrlWithDB(opts: {
@@ -152,35 +161,7 @@ export async function learnFromLinkedInUrl(urlStr: string) {
   const url = tryURL(urlStr);
   if (!url) return null;
   
-  const parseArr = (p:string) => {
-    const raw = url.searchParams.get(p);
-    if (!raw) return [];
-    try { const a = JSON.parse(decodeURIComponent(raw)); return Array.isArray(a) ? a.map(String) : []; }
-    catch { return []; }
-  };
-  const geoCodes = parseArr("companyHqGeo");
-  const indCodes = parseArr("industryCompanyVertical");
-
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    for (const code of geoCodes) {
-      await client.query(
-        `insert into linkedin_geo(code,name,kind) values ($1,$1,'other')
-         on conflict (code) do nothing`, [code]
-      );
-    }
-    for (const code of indCodes) {
-      await client.query(
-        `insert into linkedin_industry(code,name,source_label) values ($1,$1,$1)
-         on conflict (code) do nothing`, [code]
-      );
-    }
-    await client.query("commit");
-  } catch (e) {
-    await client.query("rollback");
-    throw e;
-  } finally {
-    client.release();
-  }
+  // Database tables removed - no longer storing facet codes
+  // This function is kept for API compatibility but does nothing
+  return null;
 }

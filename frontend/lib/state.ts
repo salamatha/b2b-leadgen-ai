@@ -75,11 +75,30 @@ async function setDurableState(sessionId: string, state: BuilderState): Promise<
 }
 
 export async function getState(sessionId: string): Promise<BuilderState | null> {
-  return await getDurableState(sessionId);
+  try {
+    // Try unified session manager first
+    const state = await getDurableState(sessionId);
+    if (state) return state;
+    
+    // Fallback to in-memory
+    return sessionState.get(sessionId) || null;
+  } catch (error) {
+    console.warn('getState failed, using in-memory fallback:', error);
+    return sessionState.get(sessionId) || null;
+  }
 }
 
 export async function setState(sessionId: string, st: BuilderState): Promise<void> {
-  await setDurableState(sessionId, st);
+  try {
+    // Try unified session manager first
+    await setDurableState(sessionId, st);
+    
+    // Also update in-memory for immediate consistency
+    sessionState.set(sessionId, st);
+  } catch (error) {
+    console.warn('setState failed, using in-memory fallback:', error);
+    sessionState.set(sessionId, st);
+  }
 }
 
 

@@ -29,33 +29,72 @@ export async function upsertFacet(kind: FacetKind, name: string, code: string, s
 
 export async function lookupFacet(kind: FacetKind, name: string): Promise<string | null> {
   try {
+    // Try Prisma first
     const prismaMod = await import("@prisma/client").catch(() => null as any);
-    if (!prismaMod || !("PrismaClient" in prismaMod)) {
-      console.warn("Prisma not available, skipping DB lookup");
+    if (prismaMod && ("PrismaClient" in prismaMod)) {
+      const { PrismaClient } = prismaMod as unknown as { PrismaClient: new () => any };
+      const prisma = new PrismaClient({
+        datasources: {
+          db: {
+            url: process.env.DATABASE_URL
+          }
+        }
+      });
+      
+      // First try exact name match
+      let facet = await prisma.linkedinFacet.findFirst({
+        where: { kind, name: { equals: name, mode: "insensitive" } }
+      });
+      
+      // If not found, try alias match
+      if (!facet) {
+        const alias = await prisma.linkedinFacetAlias.findFirst({
+          where: { 
+            normalized: name.toLowerCase(),
+            facet: { kind }
+          },
+          include: { facet: true }
+        });
+        if (alias) facet = alias.facet;
+      }
+      
+      await prisma.$disconnect();
+      return facet?.code || null;
+    }
+    
+    // Fallback to unified database connection
+    console.log("Prisma client not available, using unified database connection");
+    const { database } = await import('./database');
+    
+    try {
+      // First try exact name match
+      let result = await database.query(
+        'SELECT code FROM "LinkedInFacet" WHERE kind = $1 AND LOWER(name) = LOWER($2)',
+        [kind, name]
+      );
+      
+      if (result && result.length > 0) {
+        return result[0].code;
+      }
+      
+      // If not found, try alias match
+      result = await database.query(`
+        SELECT f.code 
+        FROM "LinkedInFacetAlias" fa 
+        JOIN "LinkedInFacet" f ON fa."facetId" = f.id 
+        WHERE fa.normalized = $1 AND f.kind = $2
+      `, [name.toLowerCase(), kind]);
+      
+      if (result && result.length > 0) {
+        return result[0].code;
+      }
+      
+      return null;
+    } catch (error) {
+      console.warn("Unified database lookup failed:", (error as Error)?.message);
       return null;
     }
-    const { PrismaClient } = prismaMod as unknown as { PrismaClient: new () => any };
-    const prisma = new PrismaClient();
     
-    // First try exact name match
-    let facet = await prisma.linkedinFacet.findFirst({
-      where: { kind, name: { equals: name, mode: "insensitive" } }
-    });
-    
-    // If not found, try alias match
-    if (!facet) {
-      const alias = await prisma.linkedinFacetAlias.findFirst({
-        where: { 
-          normalized: name.toLowerCase(),
-          facet: { kind }
-        },
-        include: { facet: true }
-      });
-      if (alias) facet = alias.facet;
-    }
-    
-    await prisma.$disconnect();
-    return facet?.code || null;
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn("lookupFacet failed (non-fatal):", (e as Error)?.message || e);

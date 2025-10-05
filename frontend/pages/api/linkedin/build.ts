@@ -66,10 +66,11 @@ Root Detection
 
 Facet Rules
 - Use placeholders (ALL CAPS) when codes/IDs are unknown:
-  - Locations: companyHqGeo / geoUrn / geoId → <AUSTRALIA_ID>, <UAE_ID>, ...
+  - Locations: companyHqGeo / geoUrn / geoId → <AUSTRALIA_ID>, <SAUDI_ARABIA_ID>, <UNITED_STATES_ID>, ...
   - Industry: industryCompanyVertical / industry → <IT_SERVICES_ID>, ...
   - Companies: currentCompany / pastCompany / f_C → <MICROSOFT_ID>, ...
   - Members: fromMember → <MEMBER_ID>
+- **CRITICAL**: Use exact placeholder names that match the JSON mapping. For Saudi Arabia use <SAUDI_ARABIA_ID>, not <SAUDI_LOCATION_ID> or <SAUDI_IN_LOCATION_ID> or <SAUDI_IN_ID>.
 - Arrays only for: keywords, companyHqGeo, geoUrn, industryCompanyVertical, companySize, hasJobs, network, currentCompany, pastCompany, industry, profileLanguage, fromMember, postedBy, f_C.
 - \`origin\` is a SCALAR string (not an array).
 - Free text allowed only for: keywords, titleFreeText, authorJobTitle, schoolFreetext, firstName, lastName, company (people free-text).
@@ -85,6 +86,12 @@ Facet Isolation (hard)
 
 Unknowns
 - If a code (geoId/industry/company) is unknown, keep the facet and use a <PLACEHOLDER>. Never guess.
+- **Placeholder format must match JSON mapping exactly**:
+  - Saudi Arabia → <SAUDI_ARABIA_ID> (not <SAUDI_LOCATION_ID> or <SAUDI_IN_LOCATION_ID> or <SAUDI_IN_ID>)
+  - Australia → <AUSTRALIA_ID>
+  - Brazil → <BRAZIL_ID> (not <BRAZIL_IN_ID>)
+  - United States → <UNITED_STATES_ID>
+  - UAE → <UAE_ID>
 
 Context Carry-Forward (strict)
 - If the user says add/include/exclude/refine, MODIFY the previous STATE; do not start from scratch.
@@ -391,6 +398,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const { raw: msg, state: nextState } = await ensureState(messages, prev);
+    console.log("Model raw output:", msg);
+    console.log("Model extracted state:", nextState);
     let finalState = nextState;
     if (!finalState) finalState = bootstrapStateFromText(safeUserText); // never empty
 
@@ -455,6 +464,40 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Use model-provided keywords as source of truth when present; fallback to hygiene-derived only if model omitted
     finalState.facets.keywords = modelKWSnapshot.length ? modelKWSnapshot : cleanKW;
+    
+    // CRITICAL: Force placeholders for locations that should be resolved via JSON->DB->LLM flow
+    // The model might be returning resolved IDs directly, which bypasses our flow
+    if (finalState.facets.companyHqGeo && Array.isArray(finalState.facets.companyHqGeo)) {
+      const originalLocations = [...finalState.facets.companyHqGeo];
+      finalState.facets.companyHqGeo = finalState.facets.companyHqGeo.map((loc: string) => {
+        // If it's already a placeholder, keep it
+        if (typeof loc === 'string' && loc.startsWith('<') && loc.endsWith('>')) {
+          return loc;
+        }
+        // If it's a resolved ID, convert back to placeholder for Saudi Arabia
+        if (loc === "105117694") {
+          console.log("Converting resolved Saudi ID back to placeholder");
+          return "<SAUDI_ARABIA_ID>";
+        }
+        // If it's a wrong placeholder format, fix it
+        if (loc === "<SAUDI_IN_ID>" || loc === "<SAUDI_LOCATION_ID>" || loc === "<SAUDI_IN_LOCATION_ID>") {
+          console.log("Converting wrong placeholder format to correct one:", loc, "-> <SAUDI_ARABIA_ID>");
+          return "<SAUDI_ARABIA_ID>";
+        }
+        if (loc === "<BRAZIL_IN_ID>" || loc === "<BRAZIL_LOCATION_ID>") {
+          console.log("Converting wrong placeholder format to correct one:", loc, "-> <BRAZIL_ID>");
+          return "<BRAZIL_ID>";
+        }
+        // Keep other resolved IDs as-is for now
+        return loc;
+      });
+      
+      if (JSON.stringify(originalLocations) !== JSON.stringify(finalState.facets.companyHqGeo)) {
+        console.log("Location conversion applied:");
+        console.log("Original:", originalLocations);
+        console.log("Converted:", finalState.facets.companyHqGeo);
+      }
+    }
 
     // If root changed, reset stale facets that don't apply to the new root
     if (rootChanged) {
@@ -479,29 +522,107 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Location delta (adds/removes) from free text
     // Detect add/remove phrases for locations and update companyHqGeo with placeholders
-    const addLocMatches = [...safeUserText.matchAll(/\b(?:add|include|also add|with|plus)\s+([A-Za-z][A-Za-z\s-]{2,})/gi)].map(m => m[1].trim());
+    const addLocMatches = [...safeUserText.matchAll(/\b(?:add|include|also add|with|plus)\s+([A-Za-z][A-Za-z\s-]*?)(?:\s+location|$)/gi)].map(m => m[1].trim());
     const removeLocMatches = [...safeUserText.matchAll(/\b(?:remove|exclude|without|minus|drop)\s+([A-Za-z][A-Za-z\s-]{2,})/gi)].map(m => m[1].trim());
+    
+    // Split locations that contain "and" into separate locations
+    const splitLocations = (locations: string[]): string[] => {
+      const result: string[] = [];
+      for (const loc of locations) {
+        if (loc.toLowerCase().includes(' and ')) {
+          const parts = loc.split(/\s+and\s+/i).map(p => p.trim()).filter(p => p.length > 0);
+          result.push(...parts);
+        } else {
+          result.push(loc);
+        }
+      }
+      return result;
+    };
+    
+    const processedAddLocs = splitLocations(addLocMatches);
+    const processedRemoveLocs = splitLocations(removeLocMatches);
 
-    const addLocs = addLocMatches.filter(isLocationWord);
-    const removeLocs = removeLocMatches.filter(isLocationWord);
+    console.log("Location processing debug:");
+    console.log("addLocMatches:", addLocMatches);
+    console.log("processedAddLocs:", processedAddLocs);
+    console.log("safeUserText:", safeUserText);
+
+    const addLocs = processedAddLocs.filter(isLocationWord);
+    const removeLocs = processedRemoveLocs.filter(isLocationWord);
+    
+    console.log("addLocs after filtering:", addLocs);
 
     function toPlaceholder(loc: string){
-      return `<${loc.trim().toUpperCase().replace(/\s+/g, "_")}_ID>`;
+      // Normalize location names to match JSON mapping
+      const normalized = loc.trim().toLowerCase();
+      const locationMap: Record<string, string> = {
+        'saudi': 'SAUDI_ARABIA',
+        'saudi arabia': 'SAUDI_ARABIA',
+        'australia': 'AUSTRALIA',
+        'india': 'INDIA',
+        'united states': 'UNITED_STATES',
+        'usa': 'UNITED_STATES',
+        'united kingdom': 'UNITED_KINGDOM',
+        'uk': 'UNITED_KINGDOM',
+        'germany': 'GERMANY',
+        'singapore': 'SINGAPORE',
+        'uae': 'UAE',
+        'united arab emirates': 'UAE',
+        'brazil': 'BRAZIL',
+        'france': 'FRANCE'
+      };
+      
+      const mappedLocation = locationMap[normalized] || loc.trim().toUpperCase().replace(/\s+/g, "_");
+      return `<${mappedLocation}_ID>`;
     }
 
     const prevLoc = Array.isArray(finalState.facets.companyHqGeo) ? finalState.facets.companyHqGeo : [];
     let nextLoc = [...prevLoc];
+    
+    console.log("prevLoc (from model):", prevLoc);
     if (removeLocs.length) {
       const removeSet = new Set(removeLocs.map(toPlaceholder));
       nextLoc = nextLoc.filter(v => !removeSet.has(v));
     }
     if (addLocs.length) {
       const seen = new Set(nextLoc);
-      for (const loc of addLocs.map(toPlaceholder)) {
-        if (!seen.has(loc)) { seen.add(loc); nextLoc.push(loc); }
+      for (const loc of addLocs) {
+        const placeholder = toPlaceholder(loc);
+        console.log(`Generated placeholder for "${loc}": ${placeholder}`);
+        
+        // Check if this location is already in the model's state (avoid duplicates)
+        const alreadyExists = nextLoc.some(existing => {
+          // Check for exact match or if existing is a resolved ID for the same location
+          if (existing === placeholder) return true;
+          if (placeholder === "<SAUDI_ARABIA_ID>" && existing === "105117694") return true;
+          return false;
+        });
+        
+        if (!alreadyExists && !seen.has(placeholder)) { 
+          seen.add(placeholder); 
+          nextLoc.push(placeholder); 
+          console.log(`Added new location: ${placeholder}`);
+        } else {
+          console.log(`Skipped duplicate location: ${placeholder} (already exists)`);
+        }
       }
     }
+    
+    // Fix any incorrect placeholder formats in the final location array
+    nextLoc = nextLoc.map(loc => {
+      if (loc === "<BRAZIL_IN_ID>" || loc === "<BRAZIL_LOCATION_ID>") {
+        console.log("Fixing incorrect Brazil placeholder:", loc, "-> <BRAZIL_ID>");
+        return "<BRAZIL_ID>";
+      }
+      if (loc === "<SAUDI_IN_ID>" || loc === "<SAUDI_LOCATION_ID>" || loc === "<SAUDI_IN_LOCATION_ID>") {
+        console.log("Fixing incorrect Saudi placeholder:", loc, "-> <SAUDI_ARABIA_ID>");
+        return "<SAUDI_ARABIA_ID>";
+      }
+      return loc;
+    });
     if (nextLoc.length) finalState.facets.companyHqGeo = nextLoc;
+    
+    console.log("Final companyHqGeo after location processing:", finalState.facets.companyHqGeo);
 
     console.log("finalState.facets before URL construction:", finalState.facets);
 
@@ -571,29 +692,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Build URL from STATE (with transient Boolean expression if any), then sanitize and replace placeholders
     const composed = stateToUrl(finalState.root, facetsForUrl);
+    console.log("composedUrlBeforeReplace:", composed);
     const sanitized = sanitizePlaceholders(composed);
+    console.log("sanitizedUrl:", sanitized);
     let { url: resolvedUrl, missing } = await replacePlaceholders(sanitized);
+    console.log("missing_before:", missing);
+    console.log("resolvedUrl_before:", resolvedUrl);
+    
+    // Debug: Check if France placeholder is in the URL
+    if (sanitized.includes('FRANCE_ID')) {
+      console.log("🔍 France placeholder detected in URL, checking resolution path...");
+    }
 
     // Run JSON -> DB -> LLM placeholder waterfall
     if (missing.length) {
+      console.log("missing placeholders found, trying LLM resolution:", missing);
       const llmResolved = await tryLLMForMissing(missing);
       if (Object.keys(llmResolved).length > 0) {
-        // Update the JSON mapping with LLM-resolved codes
-        const mapping = await import("../../../../data/linkedin_facet_mapping.json");
+        console.log("LLM resolved codes:", llmResolved);
+        // Apply LLM results directly to the URL instead of re-running replacePlaceholders
         for (const [key, code] of Object.entries(llmResolved)) {
-          const kind = classifyPlaceholder(key);
-          if (kind === "location") {
-            (mapping as any).locations[key] = code;
-          } else if (kind === "industry") {
-            (mapping as any).industries[key] = code;
-          } else if (kind === "company") {
-            (mapping as any).companies[key] = code;
-          }
+          resolvedUrl = resolvedUrl.replace(`<${key}>`, code);
+          console.log(`Applied LLM result: <${key}> -> ${code}`);
         }
+        // Remove resolved placeholders from missing list
+        missing = missing.filter(key => !llmResolved[key]);
+        console.log("updated missing after LLM:", missing);
       }
-      // Re-run replacement for this response
-      ({ url: resolvedUrl, missing } = await replacePlaceholders(sanitized));
     }
+    
+    console.log("missing_after:", missing);
+    console.log("final_resolvedUrl:", resolvedUrl);
 
 
     // Post-process content: replace any occurrences/backticked duplicates, remove STATE, and ensure single URL line

@@ -1,0 +1,50 @@
+// Prisma schema for LinkedIn Facet Management
+// This matches what the frontend code expects
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model LinkedInFacet {
+  id        Int      @id @default(autoincrement())
+  kind      String   @db.VarChar(50)
+  code      String   @db.VarChar(255)
+  name      String   @db.VarChar(500)
+  source    String   @default("manual") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  
+  aliases   LinkedInFacetAlias[]
+
+  @@unique([kind, code])
+  @@map("LinkedInFacet")
+}
+
+model LinkedInFacetAlias {
+  id        Int      @id @default(autoincrement())
+  facetId   Int      @map("facetId")
+  alias     String   @db.VarChar(500)
+  normalized String  @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  facet     LinkedInFacet @relation(fields: [facetId], references: [id], onDelete: Cascade)
+
+  @@unique([facetId, normalized])
+  @@map("LinkedInFacetAlias")
+}
+
+// Optional: Session state table for Supabase compatibility
+model SessionState {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String   @unique @db.Text
+  state     Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("session_state")
+}

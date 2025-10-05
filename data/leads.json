@@ -1,0 +1,16 @@
+{
+  "sample_lead_1": {
+    "name": "John Doe",
+    "company": "Microsoft",
+    "location": "Seattle",
+    "title": "Software Engineer",
+    "linkedin_url": "https://linkedin.com/in/johndoe"
+  },
+  "sample_lead_2": {
+    "name": "Jane Smith",
+    "company": "Google",
+    "location": "Mountain View",
+    "title": "Product Manager",
+    "linkedin_url": "https://linkedin.com/in/janesmith"
+  }
+}

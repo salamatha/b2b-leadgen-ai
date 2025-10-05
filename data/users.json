@@ -1,0 +1,12 @@
+{
+  "admin@example.com": {
+    "name": "Admin User",
+    "role": "admin",
+    "email": "admin@example.com"
+  },
+  "user@example.com": {
+    "name": "Regular User",
+    "role": "user",
+    "email": "user@example.com"
+  }
+}
