@@ -1,0 +1,522 @@
+{
+  "id": "871a3343-b125-4232-ab9d-89f168478e7d",
+  "userId": "undefined",
+  "sessionName": "Sameer",
+  "storageState": {
+    "cookies": [
+      {
+        "name": "lang",
+        "value": "v=2&lang=en-us",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "JSESSIONID",
+        "value": "\"ajax:1728560963320415784\"",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1767546069.005538,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "bcookie",
+        "value": "\"v=2&d816f1e8-e6c6-4af4-8366-32b7df4cd40c\"",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1791306087.956945,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "bscookie",
+        "value": "\"v=1&20251006170055a54ab312-1e37-43b8-84fd-9b15e9bc3845AQHFGlT0_WbhTRrdTbhJGXdmtw9CiDU6\"",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1791306086.622308,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "demdex",
+        "value": "38282525523123426090205810066968310978",
+        "domain": ".demdex.net",
+        "path": "/",
+        "expires": 1775322088.33682,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "AMCVS_14215E3D5995C57C0A495C55%40AdobeOrg",
+        "value": "1",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "aam_uuid",
+        "value": "38282525523123426090205810066968310978",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1762362088,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "dextp",
+        "value": "771-1-1759770059407|1957-1-1759770059512",
+        "domain": ".demdex.net",
+        "path": "/",
+        "expires": 1775322059,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "pxcts",
+        "value": "07d67c25-a2d6-11f0-b394-e0c79022d29c",
+        "domain": ".protechts.net",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "_pxvid",
+        "value": "07d673e8-a2d6-11f0-b394-93c89a61cb5b",
+        "domain": ".protechts.net",
+        "path": "/",
+        "expires": 1791306059,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "IDE",
+        "value": "AHWqTUnL9MxxancSpnNS8--iL0LIQrdxH3RzCOMoCzDZV-g-1PCNBx-qqtbMVdcRhTI",
+        "domain": ".doubleclick.net",
+        "path": "/",
+        "expires": 1794330059.643346,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "dpm",
+        "value": "38282525523123426090205810066968310978",
+        "domain": ".dpm.demdex.net",
+        "path": "/",
+        "expires": 1775322059.758575,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "MUID",
+        "value": "27ECBDB73FD56B66294AABCA3E676A01",
+        "domain": ".bing.com",
+        "path": "/",
+        "expires": 1793466059.715526,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "MR",
+        "value": "0",
+        "domain": ".c.bing.com",
+        "path": "/",
+        "expires": 1760374859.715619,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "_px3",
+        "value": "a69fca3c24104fe86807ce7a7007635dd3bb7a251a28cb41c04a268220f406c8:xpKJRGxriDBVnNZwHXnoNYgUd4l/oiBj2LhbZeTqj83gY6JSSOfYX6gKTogWKCvBYbZjU+9VQpkKeK/RkvfzsA==:1000:7ZNVTvldaNxt9ElQd08iQiD5I5H3+Iski2/3DOuLWy7lV5RUCgLC20F05wi5XZFem5z8Os+JoB/TmBaUiHNiRixNZsu3r8Q7cRY8Mr2JO72tCuo557YpjQzYyv9bndQPoe3ss1ykmq44k1aOyKLhxG0kcmMuzfyDElUc845COZNNbMM+KGXOzE8OBpzI2b1qWW0H/4tmjpR2mewEomLbbQF6Gh1qlFf5lOapvPh47tM=",
+        "domain": ".protechts.net",
+        "path": "/",
+        "expires": 1759770390,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "_gcl_au",
+        "value": "1.1.259079985.1759770069",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1767546069,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "li_rm",
+        "value": "AQHfxFWUhejZ4gAAAZm6eETH6USMtjmsxh_Vyjuoeu3r59MXm0nlURaHY1cB6MU3z2APJ-MJ2opiFb3HGFxhpaOue_zrf2gWabAemqtK9Y9IZd05XKATcoVMAcpjnOWGwldUX8xvLEmeJLUoB1MC1lbGMNsyASHeGI74OrbtllSuCuEwHI4MPgYs03lkHqJkvzZlz6HWc02e1FVvMy4_g1CGbP2XtPFXY5kS-dS-3W4eO8HFhM6jphJnjtCeaU-_mS3QJ-iNQcDhIFmHrBCOSaNMy212mx8f8QqEVdJz-iJhQ5MF6OhpiILZDruvCHRJzrzRisR6XWk5_qG6pkqhgg",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1791306069.004948,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "li_at",
+        "value": "AQEDAQ1gj1IBe4ZEAAABmbp4RHoAAAGZ3oTIelYAyFE7tvIz0ltcQAcMCA_QYXzlu_VRa0SP3dxaRK3gEqdloleKmsIagk9tNB2nvuJXCXTbDe0bSsY8tiqCmMHpB_5aGfXffos0yObkBbFAT_vleXLv",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1791306069.005282,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "liap",
+        "value": "true",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1767546069.005484,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "receive-cookie-deprecation",
+        "value": "1",
+        "domain": ".doubleclick.net",
+        "path": "/",
+        "expires": 1775322069.244475,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "timezone",
+        "value": "Asia/Calcutta",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1760979681,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "li_theme",
+        "value": "light",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1775322081,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "li_theme_set",
+        "value": "app",
+        "domain": ".www.linkedin.com",
+        "path": "/",
+        "expires": 1775322081,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "audit_p",
+        "value": "1|nHHx85j7FT37oTDgihdga78r7cXq9+SqV1PO8pXIpUI3urh2CQyEEuJqiDRXwGhFMLhBLVOWpZnyUhTWCqUS/HcUMG5DjkYlU5VFWZ3mrcwta4cLKDjcadSKkZb2ISXf10Sa3wgW8NXYxU8T15JwDQ==",
+        "domain": ".rubiconproject.com",
+        "path": "/",
+        "expires": 1791306085.48905,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "khaos",
+        "value": "MGFDO7N3-1K-PPD",
+        "domain": ".rubiconproject.com",
+        "path": "/",
+        "expires": 1791306085.489223,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "khaos_p",
+        "value": "MGFDO7N3-1K-PPD",
+        "domain": ".rubiconproject.com",
+        "path": "/",
+        "expires": 1791306085.489315,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "audit",
+        "value": "1|nHHx85j7FT37oTDgihdga78r7cXq9+SqV1PO8pXIpUI3urh2CQyEEuJqiDRXwGhFMLhBLVOWpZnyUhTWCqUS/HcUMG5DjkYlU5VFWZ3mrcwta4cLKDjcadSKkZb2ISXf10Sa3wgW8NXYxU8T15JwDQ==",
+        "domain": ".rubiconproject.com",
+        "path": "/",
+        "expires": 1791306085.489413,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "tt_viewer",
+        "value": "886a9082-6eb4-4a67-8f62-dc140b1b632e",
+        "domain": ".teads.tv",
+        "path": "/",
+        "expires": 1791219685.500674,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "tluidp",
+        "value": "2984497562330994658258",
+        "domain": ".3lift.com",
+        "path": "/",
+        "expires": 1767546085.632701,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None",
+        "partitionKey": "https://linkedin.com",
+        "_crHasCrossSiteAncestor": true
+      },
+      {
+        "name": "tluid",
+        "value": "2984497562330994658258",
+        "domain": ".3lift.com",
+        "path": "/",
+        "expires": 1767546085.632884,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "UID",
+        "value": "f8155cb466388d577f21dbf2f95fbd",
+        "domain": ".ads.stickyadstv.com",
+        "path": "/",
+        "expires": 1762362086.391938,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "li_sugr",
+        "value": "257dbf83-02b5-443a-9bc4-3d86ab7bcd4b",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1767546086.956736,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "_guid",
+        "value": "b1e528ba-9e6c-48ab-90b7-d12d86036ac7",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1767546085.686047,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "UserMatchHistory",
+        "value": "AQKCmkRjysvxcgAAAZm6eIcQctrp83eX4xNFcSshVJYli-UHr4IPOwH0aRmJfjkOhYpgryCyFgx-UJa_r3dmYN2zZ4joxJKT7NbR1SKSbu2oRkgXwFNBhYSb-jBsWyAsx0-79FHDGlM7XdrM45Aol1QpqnWJ4KVj7X1OeHgztq3Z4AP20nGsYNazcoUN1-EPI8oM0gLtC0cUoJjWcuKeU3M0dG2k_rJPG50SoEzu5Dtt0dR-B5H4paxBrNFAQxYyvnJh-2BOIz3zPOC0Ukwq04TDDP4GFalb0dhfi0LJ3hsaoqsSORVdRhgWJNn74LQ4-mAOYus7u9vE7X1K46el4AFY31MhTqAOH0SqzkspkOvfd7tZuw",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1762362085.941447,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "AnalyticsSyncHistory",
+        "value": "AQKjKAo3E5ZvPAAAAZm6eIcQjLVf92PrQmacORi4qw7wytxLmLnQ2QsO6k4x2bg7boYQTvH2SU-B4NytsnmyOw",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1762362085.941549,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "33x_b",
+        "value": "1",
+        "domain": ".33across.com",
+        "path": "/",
+        "expires": 1791306087.277963,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "uid-bp-41393",
+        "value": "RETRY",
+        "domain": ".ads.stickyadstv.com",
+        "path": "/",
+        "expires": 1759856486.392078,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "lms_ads",
+        "value": "AQGYd5-5kHKMiAAAAZm6eIm-pmN31Bp22ll9jsR7Z_SIyKVgcU-UyiJEEg0cOo07GAlC3Oy6lp7f8EXCOi3aVZ1Iy_KyE_P5",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1762362086.622111,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "lms_analytics",
+        "value": "AQGYd5-5kHKMiAAAAZm6eIm-pmN31Bp22ll9jsR7Z_SIyKVgcU-UyiJEEg0cOo07GAlC3Oy6lp7f8EXCOi3aVZ1Iy_KyE_P5",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1762362086.622199,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "dfpfpt",
+        "value": "3f38c9c7f250454ea6e5d943b38f99c7",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1791306088.033074,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "fptctx2",
+        "value": "taBcrIH61PuCVH7eNCyH0FFaWZWIHTJWSYlBtG47cVuDbQ8hP9JiA3ebIr%252fsH0cDRJpTAfG9gQrKep3JZVJwkj1D6YfeOwcpIbD0Sz%252fDWihjyKFY2DzFZ55KJsV%252bKfx3CJGCs5fXL3wW2xgDLqxjwlZ0Vv4a3G97N%252b%252fp7VGjBR1nghrF17P2LXzv1w9UErnKIkNWgerCPJmIoKdGG5B9fb9Lqdf3TCDzzXwrUEa2nHWyNVe2TmhYioFp%252bVovU5a7T%252beAKbYfaECCJiIpIhPwFJxt%252fyjLRntXc4QADteZu6cGyzUhHuxa0xPF7mAvO5p%252bh9l3dorhLd8guEknZLX8RV%252b5mjXb4lugIk%252fVGMISVH0%253d",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "lidc",
+        "value": "\"b=OB54:s=O:r=O:a=O:p=O:g=6336:u=104:x=1:i=1759770087:t=1759815314:v=2:sig=AQFe3_9jdhxwWhPYCF0up6s7ipKqIIy1\"",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1759815315.41109,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      },
+      {
+        "name": "AMCV_14215E3D5995C57C0A495C55%40AdobeOrg",
+        "value": "-637568504%7CMCIDTS%7C20368%7CMCMID%7C38864661078835024900149744785860232969%7CMCAAMLH-1760374888%7C12%7CMCAAMB-1760374888%7C6G1ynYcLPuiQxYZrsz_pkqfLG9yMXBpb2zX5dvJdYQJzPXImdj0y%7CMCOPTOUT-1759777288s%7CNONE%7CvVersion%7C5.1.1%7CMCCIDH%7C-457489291",
+        "domain": ".linkedin.com",
+        "path": "/",
+        "expires": 1775322088,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+      },
+      {
+        "name": "barometric[cuid]",
+        "value": "cuid_68e3f5e7-d7d7-40b1-9782-cb17ff05f0cc",
+        "domain": ".trkn.us",
+        "path": "/",
+        "expires": 1791306088.353348,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+      }
+    ],
+    "origins": [
+      {
+        "origin": "https://www.linkedin.com",
+        "localStorage": [
+          {
+            "name": "voyager-web:enterSend",
+            "value": "false"
+          },
+          {
+            "name": "_gcl_ls",
+            "value": "{\"schema\":\"gcl\",\"version\":1,\"gcl_ctr\":{\"value\":{\"value\":2,\"timeouts\":0,\"creationTimeMs\":1759770089268},\"expires\":1767546089268}}"
+          },
+          {
+            "name": "voyager-web:badges",
+            "value": "[{\"_id\":\"ACoAAA1gj1IBPAsbzIkJJyvsrArjrQzsclqZgRU\",\"tab\":\"feed\",\"count\":0}]"
+          },
+          {
+            "name": "voyager-web:new-tab-beacon",
+            "value": "[]"
+          },
+          {
+            "name": "voyager-web:feedInitialRequestUpdates",
+            "value": "urn:li:activity:7377603148565229568|urn:li:activity:7379032360425549824"
+          }
+        ]
+      },
+      {
+        "origin": "https://li.protechts.net",
+        "localStorage": [
+          {
+            "name": "PXdOjV695v_px-ff",
+            "value": "eyJjYyI6eyJ0dGwiOjE3NTk3NzAxMjAsInZhbCI6IlUyRnRaVk5wZEdVOVRtOXVaVHNnVTJWamRYSmxPeUJRWVhKMGFYUnBiMjVsWkRzZyJ9LCJ1aWk0Ijp7InR0bCI6MTc1OTc3MDEyMCwidmFsIjoiMSJ9fQ=="
+          },
+          {
+            "name": "PXdOjV695v_px_hvd",
+            "value": "7f2b119c3748dee0cd86163ca80649dd"
+          }
+        ]
+      },
+      {
+        "origin": "https://www.google.com",
+        "localStorage": [
+          {
+            "name": "rc::a",
+            "value": "NTE2bjR1azAycHNk"
+          }
+        ]
+      }
+    ]
+  },
+  "profileData": {
+    "fullName": null,
+    "profileImageUrl": null,
+    "profileUrl": null,
+    "title": null,
+    "linkedinId": null
+  },
+  "sessionStatus": "active",
+  "expiresAt": "2025-11-05T17:01:40.389Z",
+  "createdAt": "2025-10-06T17:01:40.389Z"
+}

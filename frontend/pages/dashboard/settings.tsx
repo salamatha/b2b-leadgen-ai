@@ -1,9 +1,28 @@
 import { useState, useEffect } from "react";
 import DashLayout from "../../components/DashLayout";
+import LinkedInSessionManager from "../../components/LinkedInSessionManager";
 
 export default function Settings() {
-  const userId =
-    typeof window !== "undefined" ? localStorage.getItem("userId") : null;
+  const [userId, setUserId] = useState<string | null>(null);
+
+  // Bootstrap a stable UUID in the browser and persist it
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let uid = localStorage.getItem("userId") || "";
+    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const makeUuid = () => {
+      if (typeof crypto !== 'undefined' && typeof (crypto as any).randomUUID === 'function') {
+        return (crypto as any).randomUUID();
+      }
+      const rnd = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
+      return `${rnd()}${rnd()}-${rnd()}-4${rnd().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${rnd().slice(0,3)}-${rnd()}${rnd()}${rnd()}`;
+    };
+    if (!uid || !v4re.test(uid)) {
+      uid = makeUuid();
+      localStorage.setItem("userId", uid);
+    }
+    setUserId(uid);
+  }, []);
 
 
   const [smtp, setSmtp] = useState({
@@ -18,15 +37,7 @@ export default function Settings() {
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [smtpMsg, setSmtpMsg] = useState<string | null>(null);
 
-  const [linkedin, setLinkedin] = useState({
-    api_enabled: false,
-    access_token: "",
-    api_base: "https://api.linkedin.com/rest",
-    api_version: "202507",
-  });
-  const [savingLinkedin, setSavingLinkedin] = useState(false);
-  const [testingLinkedin, setTestingLinkedin] = useState(false);
-  const [linkedinMsg, setLinkedinMsg] = useState<string | null>(null);
+  // LinkedIn API integration removed for now
 
   const saveSmtp = async () => {
     if (!userId) return;
@@ -68,74 +79,16 @@ export default function Settings() {
     }
   };
 
-  const saveLinkedin = async () => {
-    if (!userId) return;
-    setSavingLinkedin(true);
-    setLinkedinMsg(null);
-    try {
-      const res = await fetch(`/api/linkedin/save-config`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, ...linkedin }),
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Save failed");
-      setLinkedinMsg("LinkedIn configuration saved.");
-    } catch (e: any) {
-      setLinkedinMsg(e.message);
-    } finally {
-      setSavingLinkedin(false);
-    }
-  };
+  
 
-  const testLinkedin = async () => {
-    if (!userId) return;
-    setTestingLinkedin(true);
-    setLinkedinMsg(null);
-    try {
-      const res = await fetch(`/api/linkedin/test-connection`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId }),
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Test failed");
-      setLinkedinMsg("LinkedIn connection test successful.");
-    } catch (e: any) {
-      setLinkedinMsg(e.message);
-    } finally {
-      setTestingLinkedin(false);
-    }
-  };
-
-  // Load existing configurations on component mount
-  useEffect(() => {
-    if (!userId) return;
-
-    const loadConfigurations = async () => {
-      try {
-        // Load LinkedIn configuration
-        const linkedinRes = await fetch(`/api/linkedin/get-config?userId=${userId}`);
-        if (linkedinRes.ok) {
-          const linkedinConfig = await linkedinRes.json();
-          if (linkedinConfig.success) {
-            setLinkedin(linkedinConfig.config);
-          }
-        }
-      } catch (error) {
-        console.warn("Failed to load configurations:", error);
-      }
-    };
-
-    loadConfigurations();
-  }, [userId]);
+  // Removed LinkedIn config load
 
   return (
     <DashLayout>
       <h1 className="text-2xl font-serif text-brand-900 mb-6">Settings</h1>
 
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="space-y-6">
         {/* SMTP */}
         <section className="card p-5">
           <h2 className="text-lg font-semibold mb-2">Email (SMTP)</h2>
@@ -164,75 +117,24 @@ export default function Settings() {
           {smtpMsg && <p className="text-sm mt-3">{smtpMsg}</p>}
         </section>
 
-        {/* LinkedIn API */}
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold mb-2">LinkedIn API</h2>
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <input 
-                type="checkbox" 
-                id="linkedin-enabled"
-                checked={linkedin.api_enabled} 
-                onChange={(e) => setLinkedin({ ...linkedin, api_enabled: e.target.checked })}
-                className="rounded"
-              />
-              <label htmlFor="linkedin-enabled" className="text-sm">
-                Enable LinkedIn API integration
-              </label>
-            </div>
-            
-            {linkedin.api_enabled && (
-              <>
-                <input 
-                  className="input w-full" 
-                  placeholder="Access Token" 
-                  type="password"
-                  value={linkedin.access_token} 
-                  onChange={(e) => setLinkedin({ ...linkedin, access_token: e.target.value })} 
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <input 
-                    className="input" 
-                    placeholder="API Base URL"
-                    value={linkedin.api_base} 
-                    onChange={(e) => setLinkedin({ ...linkedin, api_base: e.target.value })} 
-                  />
-                  <input 
-                    className="input" 
-                    placeholder="API Version"
-                    value={linkedin.api_version} 
-                    onChange={(e) => setLinkedin({ ...linkedin, api_version: e.target.value })} 
-                  />
-                </div>
-              </>
-            )}
-          </div>
+        {/* LinkedIn API section removed for now */}
+
+        {/* LinkedIn Browser Sessions Section */}
+        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 w-full">
+          <h2 className="text-xl font-semibold mb-4">LinkedIn Browser Sessions</h2>
+          <p className="text-gray-600 mb-6">
+            Create and manage browser-based LinkedIn sessions for data extraction. Each session stores profile info and browser storage for reuse.
+          </p>
           
-          <div className="flex items-center gap-3 mt-4">
-            <button 
-              className="btn btn-secondary" 
-              onClick={saveLinkedin} 
-              disabled={savingLinkedin || !linkedin.api_enabled}
-            >
-              {savingLinkedin ? "Saving..." : "Save"}
-            </button>
-            <button 
-              className="btn" 
-              onClick={testLinkedin} 
-              disabled={testingLinkedin || !linkedin.api_enabled}
-            >
-              {testingLinkedin ? "Testing..." : "Test connection"}
-            </button>
-          </div>
+          <LinkedInSessionManager userId={userId || 'default-user'} />
           
-          {linkedinMsg && <p className="text-sm mt-3">{linkedinMsg}</p>}
-          
-          <div className="mt-4 p-3 bg-gray-50 rounded text-xs text-gray-600">
-            <p><strong>Note:</strong> LinkedIn API access requires:</p>
+          <div className="mt-6 p-3 bg-blue-50 rounded text-xs text-blue-700">
+            <p><strong>How it works:</strong></p>
             <ul className="list-disc list-inside mt-1 space-y-1">
-              <li>LinkedIn Developer Account</li>
-              <li>API Application with appropriate permissions</li>
-              <li>Valid access token with sufficient scope</li>
+              <li>Click "Add New Session" to open a browser window</li>
+              <li>Complete LinkedIn login in the opened browser</li>
+              <li>After login, the browser state and profile info are saved</li>
+              <li>Saved sessions can be reused for later tasks</li>
             </ul>
           </div>
         </section>
