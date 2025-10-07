@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import DashLayout from "../../components/DashLayout";
 import { getSessionId } from "../../lib/session";
 
@@ -44,10 +45,17 @@ function ChatBubbleText({ text }: { text: string }) {
 }
 
 export default function LeadHunter() {
+  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentMessage, setCurrentMessage] = useState("");
   const [threadId, setThreadId] = useState("");
   const [lastUserText, setLastUserText] = useState("");
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [currentUrl, setCurrentUrl] = useState<string>("");
+  const [originalUrl, setOriginalUrl] = useState<string>("");
+  const [formTitle, setFormTitle] = useState<string>("");
+  const [designationTitles, setDesignationTitles] = useState<string>("");
   useEffect(() => {
     const key = "lh_thread_id";
     let t = localStorage.getItem(key);
@@ -76,6 +84,78 @@ export default function LeadHunter() {
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState<string[]>([]);
   const [teachUrl, setTeachUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [saveMsgTone, setSaveMsgTone] = useState<'ok'|'warn'|'error'>('ok');
+
+  function getUid(): string {
+    if (typeof window === 'undefined') return '';
+    let uid = localStorage.getItem('userId') || '';
+    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const makeUuid = () => {
+      if (typeof crypto !== 'undefined' && (crypto as any).randomUUID) return (crypto as any).randomUUID();
+      const r = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
+      return `${r()}${r()}-${r()}-4${r().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${r().slice(0,3)}-${r()}${r()}${r()}`;
+    };
+    if (!uid || !v4re.test(uid)) {
+      uid = makeUuid();
+      localStorage.setItem('userId', uid);
+    }
+    return uid;
+  }
+
+  useEffect(() => {
+    async function loadSessions() {
+      try {
+        const res = await fetch('/api/linkedin/sessions', { headers: { 'x-user-id': getUid() } });
+        if (res.ok) {
+          const j = await res.json();
+          setSessions(Array.isArray(j.sessions) ? j.sessions : []);
+          const saved = localStorage.getItem('selectedLinkedInSessionId') || '';
+          if (saved) setSelectedSessionId(saved);
+        }
+      } catch {}
+    }
+    loadSessions();
+  }, []);
+
+  // Load saved form if threadId is present in query
+  useEffect(() => {
+    const qThread = typeof router?.query?.threadId === 'string' ? router.query.threadId : '';
+    if (!qThread) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/hunter/get?threadId=${encodeURIComponent(qThread)}`, { headers: { 'x-user-id': getUid() } });
+        const j = await res.json();
+        if (!res.ok || !j?.success || !j?.form) return;
+        const f = j.form;
+        // Hydrate form
+        setThreadId(f.thread_id || qThread);
+        setFormTitle(f.title || "");
+        setSelectedSessionId(f.selected_session_id || "");
+        setDesignationTitles(f.designation_titles || "");
+        setCurrentUrl(f.url || "");
+        setOriginalUrl(f.url || "");
+        if (Array.isArray(f.conversation)) {
+          setMessages(f.conversation);
+        }
+        setSaveMsg(null);
+      } catch {}
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router?.query?.threadId]);
+
+  function onSelectSession(id: string) {
+    setSelectedSessionId(id);
+    if (typeof window !== 'undefined') localStorage.setItem('selectedLinkedInSessionId', id);
+  }
+
+  function parseUrlFromContent(txt: string): string | null {
+    const mLine = txt.match(/LinkedIn URL\s*→\s*(https?:\/\/[^\s]+)/i);
+    if (mLine) return mLine[1];
+    const mAny = txt.match(/https?:\/\/\S+/);
+    return mAny ? mAny[0] : null;
+  }
 
 
   /** Send user text to LinkedIn builder → render response */
@@ -119,6 +199,12 @@ export default function LeadHunter() {
       ]);
 
       setMissing(Array.isArray(data?.missing) ? data.missing : []);
+
+      const found = parseUrlFromContent(String(data?.content || ""));
+      if (found) {
+        setOriginalUrl(found);
+        setCurrentUrl(found);
+      }
     } catch (e: any) {
       setMsg(e?.message || "Build failed");
     } finally {
@@ -158,6 +244,9 @@ export default function LeadHunter() {
       <h1 className="text-3xl font-serif text-brand-900 mb-6">GPT-5 Thinking Assistant</h1>
 
       <div className="card p-6 max-w-7xl">
+        {saveMsg && (
+          <div className={`mb-4 text-sm ${saveMsgTone==='ok'?'text-green-700':saveMsgTone==='warn'?'text-amber-700':'text-red-700'}`}>{saveMsg}</div>
+        )}
         <div className="grid gap-6">
 
           {/* Chat UI */}
@@ -198,23 +287,111 @@ export default function LeadHunter() {
 
           {msg && <div className={`text-sm ${/fail|error/i.test(msg) ? "text-red-600" : "text-green-600"}`}>{msg}</div>}
 
-          {missing.length > 0 && (
-            <div className="mt-4 border border-amber-300 bg-amber-50 text-amber-900 rounded-lg p-3 text-sm">
-              We’re learning new codes: [{missing.join(', ')}]. Paste a LinkedIn URL that contains this filter to teach me (or try again later).
-              <div className="flex gap-2 mt-2">
+          {/* teach-me hidden */}
+
+          <div className="mt-4 grid gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Title<span className="text-red-600"> *</span></label>
+              <input
+                type="text"
+                className="input w-full"
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder="e.g., SAP Companies in France (IT Services, 100+)"
+              />
+              <p className="text-xs text-gray-500 mt-1">A name for this saved search.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">LinkedIn Session</label>
+              <select className="input w-full" value={selectedSessionId} onChange={(e) => onSelectSession(e.target.value)}>
+                <option value="">Select a session…</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s?.profile_data?.fullName || s.session_name || s.id}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">Designation titles (comma-separated)</label>
+              <input
+                type="text"
+                className="input w-full"
+                value={designationTitles}
+                onChange={(e) => setDesignationTitles(e.target.value)}
+                placeholder="e.g., CEO, CTO, VP Engineering"
+              />
+              <p className="text-xs text-gray-500 mt-1">Add multiple titles separated by commas.</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">LinkedIn URL</label>
+              <div className="flex gap-2">
                 <input
                   type="text"
-                  className="input flex-1"
-                  placeholder="Paste LinkedIn URL with the missing filter(s)"
-                  value={teachUrl}
-                  onChange={(e) => setTeachUrl(e.target.value)}
+                  className="input w-full"
+                  value={currentUrl}
+                  onChange={(e) => setCurrentUrl(e.target.value)}
+                  placeholder="The composed LinkedIn URL will appear here"
                 />
-                <button className="btn" onClick={teachMissing} disabled={busy || !teachUrl.trim()}>
-                  Teach
+                <button
+                  type="button"
+                  className="btn btn-secondary shrink-0"
+                  title="Open URL in new tab"
+                  onClick={() => { if (currentUrl) window.open(currentUrl, '_blank'); }}
+                  disabled={!currentUrl}
+                >
+                  ↗
                 </button>
               </div>
+              <div className="flex gap-2 mt-2">
+                <button className="btn btn-secondary" onClick={() => { setMessages([]); setCurrentMessage(""); setCurrentUrl(""); setOriginalUrl(""); setMissing([]); setSaveMsg('Session cleared. Start a new one.'); setSaveMsgTone('warn'); }}>
+                  Reset
+                </button>
+                <button className="btn" disabled={!currentUrl || !selectedSessionId || !formTitle.trim() || saving} onClick={async () => {
+                  if (!currentUrl) return;
+                  if (!selectedSessionId) { setSaveMsg('Select a LinkedIn Session.'); setSaveMsgTone('error'); return; }
+                  if (!formTitle.trim()) { setSaveMsg('Title is required.'); setSaveMsgTone('error'); return; }
+                  if (typeof window !== 'undefined') { localStorage.setItem('hunter_last_url', currentUrl || ''); localStorage.setItem('hunter_designations', designationTitles || ''); }
+                  try {
+                    setSaving(true); setSaveMsg(null);
+                    const r = await fetch('/api/hunter/save', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'x-user-id': (typeof window !== 'undefined' ? (localStorage.getItem('userId')||'') : '') },
+                      body: JSON.stringify({ threadId, selectedSessionId, designationTitles, currentUrl, title: formTitle.trim(), messages })
+                    });
+                    const j = await r.json();
+                    if (!r.ok || !j?.success) throw new Error(j?.error || 'Save failed');
+                    setSaveMsg('Saved successfully. Starting a new session…'); setSaveMsgTone('ok');
+                    // start a new session by rotating thread id
+                    const newThread = Math.random().toString(36).slice(2, 10);
+                    localStorage.setItem('lh_thread_id', newThread);
+                    setThreadId(newThread);
+                    setMessages([]); setCurrentMessage(""); setOriginalUrl(""); setCurrentUrl(""); setFormTitle("");
+                  } catch (e:any) { setSaveMsg(e?.message||'Save failed'); setSaveMsgTone('error'); }
+                  finally { setSaving(false); }
+                }}>Save</button>
+                <button className="btn" disabled={!currentUrl || !selectedSessionId || !formTitle.trim() || saving} onClick={async () => {
+                  if (!currentUrl) return;
+                  if (!selectedSessionId) { setSaveMsg('Select a LinkedIn Session.'); setSaveMsgTone('error'); return; }
+                  if (!formTitle.trim()) { setSaveMsg('Title is required.'); setSaveMsgTone('error'); return; }
+                  if (typeof window !== 'undefined') { localStorage.setItem('hunter_last_url', currentUrl); localStorage.setItem('hunter_designations', designationTitles || ''); }
+                  try {
+                    setSaving(true); setSaveMsg(null);
+                    const r = await fetch('/api/hunter/save', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'x-user-id': (typeof window !== 'undefined' ? (localStorage.getItem('userId')||'') : '') },
+                      body: JSON.stringify({ threadId, selectedSessionId, designationTitles, currentUrl, title: formTitle.trim(), messages })
+                    });
+                    const j = await r.json();
+                    if (!r.ok || !j?.success) throw new Error(j?.error || 'Save failed');
+                    setSaveMsg('Saved successfully.'); setSaveMsgTone('ok');
+                  } catch (e:any) { setSaveMsg(e?.message||'Save failed'); setSaveMsgTone('error'); }
+                  finally { setSaving(false); }
+                }}>Save & Continue</button>
+              </div>
             </div>
-          )}
+          </div>
+
 
         </div>
       </div>
