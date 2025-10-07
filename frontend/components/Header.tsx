@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
+import { useAuth } from "../lib/auth";
 
 const publicNav = [
   { href: "/", label: "Home" },
@@ -21,6 +22,9 @@ export default function Header() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const { userId, signOut } = useAuth();
+  const [email, setEmail] = useState<string>("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -31,13 +35,17 @@ export default function Header() {
     }
   }, []);
 
-  const handleSignOut = () => {
-    try {
-      localStorage.removeItem("token");
-      localStorage.removeItem("userId");
-    } catch {}
-    window.location.href = "/";
-  };
+  useEffect(() => {
+    // Load email for header display
+    (async () => {
+      try {
+        if (!userId) return;
+        const res = await fetch('/api/auth/me', { headers: { 'x-user-id': userId } });
+        const j = await res.json();
+        if (res.ok && j?.user?.email) setEmail(j.user.email);
+      } catch {}
+    })();
+  }, [userId]);
 
   // Avoid hydration mismatch: render a neutral header until mounted
   if (!mounted) {
@@ -85,16 +93,19 @@ export default function Header() {
               </Link>
             </>
           ) : (
-            <>
-              {!isPrivatePath(router.pathname) && (
-                <Link href="/dashboard" className="btn btn-secondary">
-                  Dashboard
-                </Link>
-              )}
-              <button onClick={handleSignOut} className="btn btn-primary">
-                Sign out
-              </button>
-            </>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-slate-700 hidden sm:inline">{email || 'Account'}</span>
+              <div className="relative">
+                <button className="btn btn-secondary px-3" onClick={() => setMenuOpen(v=>!v)} title="Settings">⚙️</button>
+                {menuOpen && (
+                  <div className="absolute right-0 mt-2 w-40 bg-[var(--surface)] border border-[var(--border)] rounded-md shadow-sm text-sm z-50">
+                    <Link href="/dashboard/profile" className="block px-3 py-2 hover:bg-slate-50" onClick={()=>setMenuOpen(false)}>Profile</Link>
+                    <Link href="/dashboard/profile#password" className="block px-3 py-2 hover:bg-slate-50" onClick={()=>setMenuOpen(false)}>Change Password</Link>
+                    <button className="block w-full text-left px-3 py-2 hover:bg-slate-50" onClick={() => { setMenuOpen(false); signOut(); }}>Logout</button>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>

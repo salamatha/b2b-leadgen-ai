@@ -3,13 +3,11 @@
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
   "/auth/signin": "pages/auth/signin.js",
+  "/dashboard/profile": "pages/dashboard/profile.js",
   "/dashboard": "pages/dashboard.js",
-  "/dashboard/settings": "pages/dashboard/settings.js",
-  "/api/linkedin/sessions": "pages/api/linkedin/sessions.js",
-  "/dashboard/hunter": "pages/dashboard/hunter.js",
-  "/api/hunter/list": "pages/api/hunter/list.js",
-  "/": "pages/index.js",
-  "/api/auth/login": "pages/api/auth/login.js",
   "/api/auth/me": "pages/api/auth/me.js",
-  "/api/hunter/get": "pages/api/hunter/get.js"
+  "/api/hunter/list": "pages/api/hunter/list.js",
+  "/api/auth/login": "pages/api/auth/login.js",
+  "/dashboard/settings": "pages/dashboard/settings.js",
+  "/api/linkedin/sessions": "pages/api/linkedin/sessions.js"
 }
