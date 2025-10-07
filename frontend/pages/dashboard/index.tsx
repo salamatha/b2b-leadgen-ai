@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import DashLayout from "../../components/DashLayout";
+import { useAuth } from "../../lib/auth";
 
 type HunterForm = {
   id: string;
@@ -23,28 +24,20 @@ function formatDate(d?: string) {
 }
 
 export default function DashboardIndex() {
+  const { userId } = useAuth();
   const [forms, setForms] = useState<HunterForm[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string|undefined>();
 
-  function getUid(): string {
-    if (typeof window === 'undefined') return '';
-    let uid = localStorage.getItem('userId') || '';
-    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const makeUuid = () => {
-      if (typeof crypto !== 'undefined' && (crypto as any).randomUUID) return (crypto as any).randomUUID();
-      const r = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
-      return `${r()}${r()}-${r()}-4${r().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${r().slice(0,3)}-${r()}${r()}${r()}`;
-    };
-    if (!uid || !v4re.test(uid)) { uid = makeUuid(); localStorage.setItem('userId', uid); }
-    return uid;
-  }
+  // Removed getUid() function - now using authenticated userId from useAuth()
 
   useEffect(() => {
+    if (!userId) return; // Wait for authenticated user
+    
     async function load() {
       try {
         setLoading(true); setError(undefined);
-        const res = await fetch('/api/hunter/list', { headers: { 'x-user-id': getUid() } });
+        const res = await fetch('/api/hunter/list', { headers: { 'x-user-id': userId || '' } });
         const j = await res.json();
         if (!res.ok || !j?.success) throw new Error(j?.error || 'Failed to load');
         setForms(Array.isArray(j.forms) ? j.forms : []);
@@ -52,7 +45,7 @@ export default function DashboardIndex() {
       finally { setLoading(false); }
     }
     load();
-  }, []);
+  }, [userId]);
 
   return (
     <DashLayout>

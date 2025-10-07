@@ -34,33 +34,18 @@ export default function LinkedInSessionManager({ userId = 'mock-user-id' }: Sess
 
   useEffect(() => {
     loadSessions();
-  }, []);
+  }, [userId]);
 
-  const getUid = (): string => {
-    if (typeof window === 'undefined') return '';
-    let uid = localStorage.getItem('userId') || '';
-    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const makeUuid = () => {
-      if (typeof crypto !== 'undefined' && typeof (crypto as any).randomUUID === 'function') {
-        return (crypto as any).randomUUID();
-      }
-      // lightweight UUID v4 fallback
-      const rnd = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
-      return `${rnd()}${rnd()}-${rnd()}-4${rnd().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${rnd().slice(0,3)}-${rnd()}${rnd()}${rnd()}`;
-    };
-    if (!uid || !v4re.test(uid)) {
-      uid = makeUuid();
-      localStorage.setItem('userId', uid);
-    }
-    return uid;
-  };
+  // Removed getUid() function - now using userId prop from parent component
 
   const loadSessions = async () => {
+    if (!userId) return; // Wait for authenticated user
+    
     try {
       setLoading(true);
       const response = await fetch('/api/linkedin/sessions', {
         headers: {
-          'x-user-id': getUid()
+          'x-user-id': userId || ''
         }
       });
       
@@ -86,10 +71,10 @@ export default function LinkedInSessionManager({ userId = 'mock-user-id' }: Sess
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': getUid()
+          'x-user-id': userId || ''
         },
         body: JSON.stringify({
-          userId: getUid(),
+          userId: userId || '',
           session_name: newSessionName.trim(),
           email: newSessionEmail.trim() || undefined
         })
@@ -132,7 +117,7 @@ export default function LinkedInSessionManager({ userId = 'mock-user-id' }: Sess
       const response = await fetch(`/api/linkedin/sessions?sessionId=${sessionId}`, {
         method: 'DELETE',
         headers: {
-          'x-user-id': getUid()
+          'x-user-id': userId || ''
         }
       });
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import DashLayout from "../../components/DashLayout";
 import { getSessionId } from "../../lib/session";
+import { useAuth } from "../../lib/auth";
 
 
 type AssistantMeta = {
@@ -46,6 +47,7 @@ function ChatBubbleText({ text }: { text: string }) {
 
 export default function LeadHunter() {
   const router = useRouter();
+  const { userId } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentMessage, setCurrentMessage] = useState("");
   const [threadId, setThreadId] = useState("");
@@ -65,20 +67,7 @@ export default function LeadHunter() {
     }
     setThreadId(t);
   }, []);
-  const [userId, setUserId] = useState<string>("");
-
-  // SSR-safe localStorage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const k = "lh_user_id";
-      let v = window.localStorage.getItem(k);
-      if (!v) {
-        v = Math.random().toString(36).slice(2, 10);
-        window.localStorage.setItem(k, v);
-      }
-      setUserId(v!);
-    }
-  }, []);
+  // Remove the old userId state and localStorage logic - now using authenticated userId
 
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,26 +77,14 @@ export default function LeadHunter() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [saveMsgTone, setSaveMsgTone] = useState<'ok'|'warn'|'error'>('ok');
 
-  function getUid(): string {
-    if (typeof window === 'undefined') return '';
-    let uid = localStorage.getItem('userId') || '';
-    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const makeUuid = () => {
-      if (typeof crypto !== 'undefined' && (crypto as any).randomUUID) return (crypto as any).randomUUID();
-      const r = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
-      return `${r()}${r()}-${r()}-4${r().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${r().slice(0,3)}-${r()}${r()}${r()}`;
-    };
-    if (!uid || !v4re.test(uid)) {
-      uid = makeUuid();
-      localStorage.setItem('userId', uid);
-    }
-    return uid;
-  }
+  // Removed getUid() function - now using authenticated userId from useAuth()
 
   useEffect(() => {
+    if (!userId) return; // Wait for authenticated user
+    
     async function loadSessions() {
       try {
-        const res = await fetch('/api/linkedin/sessions', { headers: { 'x-user-id': getUid() } });
+        const res = await fetch('/api/linkedin/sessions', { headers: { 'x-user-id': userId || '' } });
         if (res.ok) {
           const j = await res.json();
           setSessions(Array.isArray(j.sessions) ? j.sessions : []);
@@ -117,15 +94,16 @@ export default function LeadHunter() {
       } catch {}
     }
     loadSessions();
-  }, []);
+  }, [userId]);
 
   // Load saved form if threadId is present in query
   useEffect(() => {
+    if (!userId) return; // Wait for authenticated user
     const qThread = typeof router?.query?.threadId === 'string' ? router.query.threadId : '';
     if (!qThread) return;
     (async () => {
       try {
-        const res = await fetch(`/api/hunter/get?threadId=${encodeURIComponent(qThread)}`, { headers: { 'x-user-id': getUid() } });
+        const res = await fetch(`/api/hunter/get?threadId=${encodeURIComponent(qThread)}`, { headers: { 'x-user-id': userId || '' } });
         const j = await res.json();
         if (!res.ok || !j?.success || !j?.form) return;
         const f = j.form;
@@ -143,7 +121,7 @@ export default function LeadHunter() {
       } catch {}
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router?.query?.threadId]);
+  }, [userId, router?.query?.threadId]);
 
   function onSelectSession(id: string) {
     setSelectedSessionId(id);

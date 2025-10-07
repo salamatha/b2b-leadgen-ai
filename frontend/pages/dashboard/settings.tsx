@@ -1,28 +1,12 @@
 import { useState, useEffect } from "react";
 import DashLayout from "../../components/DashLayout";
 import LinkedInSessionManager from "../../components/LinkedInSessionManager";
+import { useAuth } from "../../lib/auth";
 
 export default function Settings() {
-  const [userId, setUserId] = useState<string | null>(null);
+  const { userId } = useAuth();
 
-  // Bootstrap a stable UUID in the browser and persist it
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    let uid = localStorage.getItem("userId") || "";
-    const v4re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const makeUuid = () => {
-      if (typeof crypto !== 'undefined' && typeof (crypto as any).randomUUID === 'function') {
-        return (crypto as any).randomUUID();
-      }
-      const rnd = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
-      return `${rnd()}${rnd()}-${rnd()}-4${rnd().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${rnd().slice(0,3)}-${rnd()}${rnd()}${rnd()}`;
-    };
-    if (!uid || !v4re.test(uid)) {
-      uid = makeUuid();
-      localStorage.setItem("userId", uid);
-    }
-    setUserId(uid);
-  }, []);
+  // Removed UUID generation logic - now using authenticated userId from useAuth()
 
 
   const [smtp, setSmtp] = useState({
