@@ -7,7 +7,7 @@ import "../debug/errorTap";
 export default function MyApp({ Component, pageProps }: AppProps) {
   return (
     <AuthProvider>
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <div className="min-h-screen bg-bg text-text">
         <Header />
         <Component {...pageProps} />
       </div>

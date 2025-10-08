@@ -50,58 +50,58 @@ export default function DashboardIndex() {
   return (
     <DashLayout>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-serif text-brand-900">Dashboard</h1>
-        <Link href="/dashboard/hunter" className="btn">New Lead Hunter</Link>
+        <h1 className="text-2xl font-serif text-text font-semibold">Dashboard</h1>
+        <Link href="/dashboard/hunter" className="btn btn-primary">New Lead Hunter</Link>
       </div>
 
       {error && (
-        <div className="mb-4 text-sm bg-red-50 text-red-700 border border-red-200 rounded px-4 py-3">{error}</div>
+        <div className="mb-4 text-sm bg-red-50 text-red-700 border border-red-200 rounded-lg px-4 py-3">{error}</div>
       )}
 
       {loading ? (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">Loading…</div>
+        <div className="card p-6">Loading…</div>
       ) : forms.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-center">
-          <p className="text-gray-600">No saved Lead Hunter forms yet.</p>
+        <div className="card p-6 text-center">
+          <p className="text-muted">No saved Lead Hunter forms yet.</p>
         </div>
       ) : (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
+        <div className="card">
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-gray-50 text-gray-700">
+            <table className="table">
+              <thead>
                 <tr>
-                  <th className="text-left px-4 py-2">Title</th>
-                  <th className="text-left px-4 py-2">Session</th>
-                  <th className="text-left px-4 py-2">Designations</th>
-                  <th className="text-left px-4 py-2">URL</th>
-                  <th className="text-left px-4 py-2">Updated</th>
-                  <th className="text-right px-4 py-2">Actions</th>
+                  <th>Title</th>
+                  <th>Session</th>
+                  <th>Designations</th>
+                  <th>URL</th>
+                  <th>Updated</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {forms.map(f => (
-                  <tr key={f.id} className="border-t border-gray-200">
-                    <td className="px-4 py-2 align-top">
-                      <div className="font-medium text-gray-900 truncate max-w-xs" title={f.title || ''}>{f.title || '(untitled)'}</div>
-                      <div className="text-xs text-gray-500">thread: {f.thread_id}</div>
+                  <tr key={f.id}>
+                    <td>
+                      <div className="font-medium text-text truncate max-w-xs" title={f.title || ''}>{f.title || '(untitled)'}</div>
+                      <div className="text-xs text-muted">thread: {f.thread_id}</div>
                     </td>
-                    <td className="px-4 py-2 align-top">
+                    <td>
                       <div className="truncate max-w-[12rem]" title={f.selected_session_id || ''}>{f.selected_session_id || '-'}</div>
                     </td>
-                    <td className="px-4 py-2 align-top">
+                    <td>
                       <div className="truncate max-w-[16rem]" title={f.designation_titles || ''}>{f.designation_titles || '-'}</div>
                     </td>
-                    <td className="px-4 py-2 align-top">
+                    <td>
                       <div className="flex items-center gap-2">
                         <div className="truncate max-w-[16rem]" title={f.url || ''}>{f.url || '-'}</div>
                         {f.url && (
-                          <button className="btn btn-secondary px-2 py-1" title="Open URL" onClick={() => window.open(f.url!, '_blank')}>↗</button>
+                          <button className="btn btn-outline px-2 py-1" title="Open URL" onClick={() => window.open(f.url!, '_blank')}>↗</button>
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-2 align-top">{formatDate(f.updated_at || f.created_at)}</td>
-                    <td className="px-4 py-2 align-top text-right">
-                      <Link href={`/dashboard/hunter?threadId=${encodeURIComponent(f.thread_id)}`} className="btn btn-secondary">Edit</Link>
+                    <td>{formatDate(f.updated_at || f.created_at)}</td>
+                    <td className="text-right">
+                      <Link href={`/dashboard/hunter?threadId=${encodeURIComponent(f.thread_id)}`} className="btn btn-outline">Edit</Link>
                     </td>
                   </tr>
                 ))}

@@ -2,12 +2,11 @@
   "/_app": "pages/_app.js",
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
-  "/auth/signin": "pages/auth/signin.js",
-  "/dashboard/profile": "pages/dashboard/profile.js",
+  "/": "pages/index.js",
   "/dashboard": "pages/dashboard.js",
-  "/api/auth/me": "pages/api/auth/me.js",
-  "/api/hunter/list": "pages/api/hunter/list.js",
-  "/api/auth/login": "pages/api/auth/login.js",
+  "/dashboard/hunter": "pages/dashboard/hunter.js",
+  "/api/linkedin/sessions": "pages/api/linkedin/sessions.js",
+  "/dashboard/outreach": "pages/dashboard/outreach.js",
   "/dashboard/settings": "pages/dashboard/settings.js",
-  "/api/linkedin/sessions": "pages/api/linkedin/sessions.js"
+  "/api/hunter/list": "pages/api/hunter/list.js"
 }
