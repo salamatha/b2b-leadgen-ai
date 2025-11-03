@@ -151,13 +151,23 @@ export default function LeadHunter() {
     setLastUserText(displayedText);
 
     try {
+      // Prepare conversation history for the API
+      const conversationHistory = messages.map(m => ({
+        role: m.role,
+        content: m.content
+      }));
+
       // Call LinkedIn build API
       const response = await fetch('/api/linkedin/build', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ text: displayedText, sessionId: getSessionId() }),
+        body: JSON.stringify({ 
+          text: displayedText, 
+          sessionId: getSessionId(),
+          conversationHistory: conversationHistory 
+        }),
       });
 
       const data = await response.json();
@@ -221,7 +231,7 @@ export default function LeadHunter() {
     <DashLayout>
       <h1 className="text-3xl font-serif text-brand-900 mb-6">GPT-5 Thinking Assistant</h1>
 
-      <div className="card p-6 max-w-7xl">
+      <div className="card p-4 md:p-6 w-full">
         {saveMsg && (
           <div className={`mb-4 text-sm ${saveMsgTone==='ok'?'text-green-700':saveMsgTone==='warn'?'text-amber-700':'text-red-700'}`}>{saveMsg}</div>
         )}
@@ -254,7 +264,7 @@ export default function LeadHunter() {
                   if (e.key === "Enter") sendUserMessage(currentMessage);
                 }}
                 placeholder="Ask me anything you'd like to think about..."
-                className="input flex-1 min-w-[380px]"
+                className="input flex-1 min-w-0 sm:min-w-[280px]"
                 disabled={busy}
               />
               <button onClick={() => sendUserMessage(currentMessage)} disabled={busy || !currentMessage.trim()} className="btn">
@@ -339,12 +349,24 @@ export default function LeadHunter() {
                     });
                     const j = await r.json();
                     if (!r.ok || !j?.success) throw new Error(j?.error || 'Save failed');
-                    setSaveMsg('Saved successfully. Starting a new session…'); setSaveMsgTone('ok');
-                    // start a new session by rotating thread id
-                    const newThread = Math.random().toString(36).slice(2, 10);
-                    localStorage.setItem('lh_thread_id', newThread);
-                    setThreadId(newThread);
-                    setMessages([]); setCurrentMessage(""); setOriginalUrl(""); setCurrentUrl(""); setFormTitle("");
+                    
+                    // Check if we're in edit mode (came from dashboard)
+                    const isEditMode = typeof router?.query?.threadId === 'string' && router.query.threadId;
+                    
+                    if (isEditMode) {
+                      // Redirect to dashboard if editing
+                      setSaveMsg('Saved successfully. Redirecting to dashboard…'); setSaveMsgTone('ok');
+                      setTimeout(() => {
+                        router.push('/dashboard');
+                      }, 1000);
+                    } else {
+                      // Clear form if creating new
+                      setSaveMsg('Saved successfully. Starting a new session…'); setSaveMsgTone('ok');
+                      const newThread = Math.random().toString(36).slice(2, 10);
+                      localStorage.setItem('lh_thread_id', newThread);
+                      setThreadId(newThread);
+                      setMessages([]); setCurrentMessage(""); setOriginalUrl(""); setCurrentUrl(""); setFormTitle("");
+                    }
                   } catch (e:any) { setSaveMsg(e?.message||'Save failed'); setSaveMsgTone('error'); }
                   finally { setSaving(false); }
                 }}>Save</button>

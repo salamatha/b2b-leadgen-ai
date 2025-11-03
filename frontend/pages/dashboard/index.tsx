@@ -49,9 +49,9 @@ export default function DashboardIndex() {
 
   return (
     <DashLayout>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-2xl font-serif text-text font-semibold">Dashboard</h1>
-        <Link href="/dashboard/hunter" className="btn btn-primary">New Lead Hunter</Link>
+        <Link href="/dashboard/hunter" className="btn btn-primary whitespace-nowrap">New Lead Hunter</Link>
       </div>
 
       {error && (
@@ -65,13 +65,12 @@ export default function DashboardIndex() {
           <p className="text-muted">No saved Lead Hunter forms yet.</p>
         </div>
       ) : (
-        <div className="card">
+        <div className="card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="table">
+            <table className="table w-full">
               <thead>
                 <tr>
                   <th>Title</th>
-                  <th>Session</th>
                   <th>Designations</th>
                   <th>URL</th>
                   <th>Updated</th>
@@ -82,14 +81,13 @@ export default function DashboardIndex() {
                 {forms.map(f => (
                   <tr key={f.id}>
                     <td>
-                      <div className="font-medium text-text truncate max-w-xs" title={f.title || ''}>{f.title || '(untitled)'}</div>
+                      <Link href={`/dashboard/results?threadId=${encodeURIComponent(f.thread_id)}`} className="font-medium text-primary hover:underline truncate max-w-xs block" title={f.title || ''}>
+                        {f.title || '(untitled)'}
+                      </Link>
                       <div className="text-xs text-muted">thread: {f.thread_id}</div>
                     </td>
                     <td>
-                      <div className="truncate max-w-[12rem]" title={f.selected_session_id || ''}>{f.selected_session_id || '-'}</div>
-                    </td>
-                    <td>
-                      <div className="truncate max-w-[16rem]" title={f.designation_titles || ''}>{f.designation_titles || '-'}</div>
+                      <div className="truncate max-w-[20rem]" title={f.designation_titles || ''}>{f.designation_titles || '-'}</div>
                     </td>
                     <td>
                       <div className="flex items-center gap-2">

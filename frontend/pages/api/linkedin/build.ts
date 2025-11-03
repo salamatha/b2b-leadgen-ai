@@ -254,6 +254,8 @@ async function tryLLMForMissing(missing: string[]): Promise<Record<string, strin
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     const userText = (req.body?.text ?? "").toString();
+    const conversationHistory = req.body?.conversationHistory || [];
+    
     // Freeze → GEC → Restore to prevent GEC touching structured spans
     function freezeStructured(input: string) {
       const slots: string[] = [];
@@ -301,6 +303,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: "system", content: SYSTEM_PROMPT }
     ];
+    
+    // Add conversation history if available
+    if (conversationHistory && Array.isArray(conversationHistory) && conversationHistory.length > 0) {
+      for (const msg of conversationHistory) {
+        if (msg.role === "user" || msg.role === "assistant") {
+          messages.push({
+            role: msg.role as "user" | "assistant",
+            content: msg.content
+          });
+        }
+      }
+    }
+    
     if (prev) {
       messages.push({ role: "developer", content: `Here is your current STATE (do not show to the user):\n${JSON.stringify(prev)}` });
     }

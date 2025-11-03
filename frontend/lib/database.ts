@@ -114,23 +114,24 @@ export class DatabaseManager {
    * Execute a query with automatic retry
    */
   async query<T = any>(text: string, params?: any[]): Promise<{ rows: T[]; rowCount: number }> {
-    const pool = await this.getPool();
-    
     for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
       try {
+        const pool = await this.getPool();
         const result = await pool.query(text, params);
-        return result;
+        return { rows: result.rows || [], rowCount: result.rowCount || 0 };
       } catch (error) {
-        console.log(`[DB] Query attempt ${attempt} failed:`, (error as Error)?.message);
+        const errorMessage = (error as Error)?.message || '';
+        console.log(`[DB] Query attempt ${attempt} failed:`, errorMessage);
         
         if (attempt === this.maxRetries) {
           throw error;
         }
         
-        // Reset pool on connection error
-        if (this.isConnectionError(error)) {
+        // Reset pool on connection error or "ended" error
+        if (this.isConnectionError(error) || errorMessage.includes('ended')) {
+          console.log(`[DB] Resetting pool due to error: ${errorMessage}`);
           this.pool = null;
-          await this.getPool(); // Reconnect
+          // Don't await getPool here - let next iteration get fresh pool
         }
         
         // Wait before retry
@@ -158,7 +159,9 @@ export class DatabaseManager {
            message.includes('timeout') || 
            message.includes('network') ||
            message.includes('ssl') ||
-           message.includes('certificate');
+           message.includes('certificate') ||
+           message.includes('ended') ||
+           message.includes('pool');
   }
 
   /**

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>LinkedIn Session Capture</title>
+  <style>
+    body {
+      width: 350px;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    h2 {
+      margin: 0 0 15px 0;
+      font-size: 18px;
+      color: #0073b1;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 4px;
+      margin: 10px 0;
+      font-size: 14px;
+    }
+    .status.logged-in {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .status.not-logged-in {
+      background: #fff3cd;
+      color: #856404;
+      border: 1px solid #ffeaa7;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #0073b1;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover {
+      background: #005885;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .instructions {
+      font-size: 12px;
+      color: #666;
+      margin-top: 15px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <h2>LinkedIn Session Capture</h2>
+  
+  <div id="status" class="status not-logged-in">
+    Checking status...
+  </div>
+  
+  <button id="setUserIdBtn">Set User ID</button>
+  <button id="captureBtn" disabled>Capture Session</button>
+  
+  <div class="instructions">
+    <strong>How to use:</strong><br>
+    1. Click "Set User ID" and enter your user ID<br>
+    2. Make sure you're logged into LinkedIn<br>
+    3. Click "Capture Session"<br>
+    4. Your session will be saved automatically
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
+
