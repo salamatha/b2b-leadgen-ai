@@ -19,25 +19,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const authed = !!token;
 
-  // Load from localStorage on mount and subscribe to storage changes
+  // Load from localStorage, then validate via /api/auth/me once; subscribe to storage changes
   useEffect(() => {
-    try {
-      const t = localStorage.getItem("token");
-      const uid = localStorage.getItem("userId");
-      setTokenState(t);
-      setUserId(uid);
-    } catch {}
+    let unsub: (() => void) | undefined;
+    (async () => {
+      try {
+        const t = localStorage.getItem("token");
+        const uid = localStorage.getItem("userId");
+        setTokenState(t);
+        setUserId(uid);
 
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "token" || e.key === "userId") {
-        try {
-          setTokenState(localStorage.getItem("token"));
-          setUserId(localStorage.getItem("userId"));
-        } catch {}
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+        if (uid) {
+          try {
+            const res = await fetch('/api/auth/me', { headers: { 'x-user-id': uid } });
+            if (res.ok) {
+              const j = await res.json();
+              const serverUid = j?.user?.id;
+              if (serverUid && typeof serverUid === 'string') {
+                setUserId(serverUid);
+                localStorage.setItem('userId', serverUid);
+              }
+            } else {
+              setTokenState(null);
+              setUserId(null);
+              localStorage.removeItem('token');
+              localStorage.removeItem('userId');
+            }
+          } catch {}
+        }
+      } catch {}
+
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === "token" || e.key === "userId") {
+          try {
+            setTokenState(localStorage.getItem("token"));
+            setUserId(localStorage.getItem("userId"));
+          } catch {}
+        }
+      };
+      window.addEventListener("storage", onStorage);
+      unsub = () => window.removeEventListener("storage", onStorage);
+    })();
+    return () => { if (unsub) unsub(); };
   }, []);
 
   const setToken = (t: string | null, uid?: string | null) => {

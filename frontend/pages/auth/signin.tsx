@@ -39,9 +39,29 @@ export default function SignIn() {
 
       if (!res.ok) throw new Error(json.error || `Login failed (status ${res.status})`);
 
-      // Persist and redirect
+      // Persist token
       localStorage.setItem("token", json.token);
-      localStorage.setItem("userId", json.userId);
+
+      // Ensure a valid UUID is stored as userId
+      const v4 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const serverUid: string | undefined = json?.user?.id || json?.userId;
+      let uid = localStorage.getItem("userId") || "";
+      if (serverUid && v4.test(serverUid)) {
+        uid = serverUid;
+      } else {
+        if (!uid || !v4.test(uid)) {
+          // Generate a deterministic v4-like UUID if crypto.randomUUID is unavailable
+          const gen = () => {
+            if (typeof crypto !== 'undefined' && (crypto as any).randomUUID) return (crypto as any).randomUUID();
+            const r = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
+            return `${r()}${r()}-${r()}-4${r().slice(0,3)}-${((8 + Math.random()*4)|0).toString(16)}${r().slice(0,3)}-${r()}${r()}${r()}`;
+          };
+          uid = gen();
+        }
+      }
+      localStorage.setItem("userId", uid);
+
+      // Redirect
       window.location.href = "/dashboard";
     } catch (e: any) {
       setErrMsg(e.message || "Login failed");

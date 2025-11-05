@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashLayout from "../../components/DashLayout";
-import SessionManager from "../../components/SessionManager";
-import SessionGrid from "../../components/SessionGrid";
+import LinkedInSessionManager from "../../components/LinkedInSessionManager";
+import { useAuth } from "../../lib/auth";
 
 export default function Settings() {
-  const userId =
-    typeof window !== "undefined" ? localStorage.getItem("userId") : null;
+  const { userId } = useAuth();
 
-  const [selectedSessionId, setSelectedSessionId] = useState("");
+  // Removed UUID generation logic - now using authenticated userId from useAuth()
+
 
   const [smtp, setSmtp] = useState({
     host: "",
@@ -20,6 +20,8 @@ export default function Settings() {
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [smtpMsg, setSmtpMsg] = useState<string | null>(null);
+
+  // LinkedIn API integration removed for now
 
   const saveSmtp = async () => {
     if (!userId) return;
@@ -61,30 +63,16 @@ export default function Settings() {
     }
   };
 
+  
+
+  // Removed LinkedIn config load
+
   return (
     <DashLayout>
       <h1 className="text-2xl font-serif text-brand-900 mb-6">Settings</h1>
 
-      {/* LinkedIn Session Management */}
-      {userId && (
-        <section className="card p-5 mb-6">
-          <h2 className="text-lg font-semibold mb-4">LinkedIn Session Management</h2>
-          <SessionManager
-            userId={userId}
-            selectedSessionId={selectedSessionId}
-            onSessionSelect={setSelectedSessionId}
-          />
-        </section>
-      )}
 
-      {/* LinkedIn Sessions Grid */}
-      {userId && (
-        <section className="card p-5 mb-6">
-          <SessionGrid />
-        </section>
-      )}
-
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="space-y-6">
         {/* SMTP */}
         <section className="card p-5">
           <h2 className="text-lg font-semibold mb-2">Email (SMTP)</h2>
@@ -111,6 +99,28 @@ export default function Settings() {
             </button>
           </div>
           {smtpMsg && <p className="text-sm mt-3">{smtpMsg}</p>}
+        </section>
+
+        {/* LinkedIn API section removed for now */}
+
+        {/* LinkedIn Browser Sessions Section */}
+        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 w-full">
+          <h2 className="text-xl font-semibold mb-4">LinkedIn Browser Sessions</h2>
+          <p className="text-gray-600 mb-6">
+            Create and manage browser-based LinkedIn sessions for data extraction. Each session stores profile info and browser storage for reuse.
+          </p>
+          
+          <LinkedInSessionManager userId={userId || 'default-user'} />
+          
+          <div className="mt-6 p-3 bg-blue-50 rounded text-xs text-blue-700">
+            <p><strong>How it works:</strong></p>
+            <ul className="list-disc list-inside mt-1 space-y-1">
+              <li>Click "Add New Session" to open a browser window</li>
+              <li>Complete LinkedIn login in the opened browser</li>
+              <li>After login, the browser state and profile info are saved</li>
+              <li>Saved sessions can be reused for later tasks</li>
+            </ul>
+          </div>
         </section>
       </div>
     </DashLayout>

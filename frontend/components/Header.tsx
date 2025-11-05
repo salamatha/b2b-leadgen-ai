@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
+import { useAuth } from "../lib/auth";
 
 const publicNav = [
   { href: "/", label: "Home" },
@@ -21,6 +22,9 @@ export default function Header() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const { userId, signOut } = useAuth();
+  const [email, setEmail] = useState<string>("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -31,13 +35,17 @@ export default function Header() {
     }
   }, []);
 
-  const handleSignOut = () => {
-    try {
-      localStorage.removeItem("token");
-      localStorage.removeItem("userId");
-    } catch {}
-    window.location.href = "/";
-  };
+  useEffect(() => {
+    // Load email for header display
+    (async () => {
+      try {
+        if (!userId) return;
+        const res = await fetch('/api/auth/me', { headers: { 'x-user-id': userId } });
+        const j = await res.json();
+        if (res.ok && j?.user?.email) setEmail(j.user.email);
+      } catch {}
+    })();
+  }, [userId]);
 
   // Avoid hydration mismatch: render a neutral header until mounted
   if (!mounted) {
@@ -52,9 +60,9 @@ export default function Header() {
   }
 
   return (
-    <header className="border-b bg-white/70 backdrop-blur supports-[backdrop-filter]:bg-white/60">
+    <header className="border-b border-border bg-surface/80 backdrop-blur supports-[backdrop-filter]:bg-surface/60">
       <div className="container mx-auto flex items-center justify-between py-3 px-4">
-        <Link href="/" className="font-serif text-xl text-brand-900">
+        <Link href="/" className="font-serif text-xl text-text font-semibold">
           B2B Leadgen AI
         </Link>
 
@@ -64,8 +72,8 @@ export default function Header() {
               <Link
                 key={n.href}
                 href={n.href}
-                className={`hover:text-brand-900 ${
-                  router.pathname === n.href ? "text-brand-900" : "text-slate-700"
+                className={`hover:text-primary transition-colors duration-200 ${
+                  router.pathname === n.href ? "text-primary font-medium" : "text-muted"
                 }`}
               >
                 {n.label}
@@ -74,8 +82,8 @@ export default function Header() {
           </nav>
         )}
 
-        <div className="flex items-center gap-3">
-          {!authed ? (
+                <div className="flex items-center gap-3">
+                  {!authed ? (
             <>
               <Link href="/auth/signin" className="btn btn-secondary">
                 Sign in
@@ -85,16 +93,20 @@ export default function Header() {
               </Link>
             </>
           ) : (
-            <>
-              {!isPrivatePath(router.pathname) && (
-                <Link href="/dashboard" className="btn btn-secondary">
-                  Dashboard
-                </Link>
-              )}
-              <button onClick={handleSignOut} className="btn btn-primary">
-                Sign out
-              </button>
-            </>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm text-muted hidden sm:inline">{email || 'Account'}</span>
+              <div className="relative">
+                <button className="btn btn-secondary px-3" onClick={() => setMenuOpen(v=>!v)} title="Settings">⚙️</button>
+                {menuOpen && (
+                  <div className="absolute right-0 mt-2 w-40 bg-surface border border-border rounded-lg shadow-md text-sm z-50">
+                            <Link href="/" className="block px-3 py-2 hover:bg-primary-50 transition-colors duration-150" onClick={()=>setMenuOpen(false)}>Home</Link>
+                            <Link href="/dashboard" className="block px-3 py-2 hover:bg-primary-50 transition-colors duration-150" onClick={()=>setMenuOpen(false)}>Dashboard</Link>
+                    <Link href="/dashboard/profile" className="block px-3 py-2 hover:bg-primary-50 transition-colors duration-150" onClick={()=>setMenuOpen(false)}>Profile</Link>
+                    <button className="block w-full text-left px-3 py-2 hover:bg-primary-50 transition-colors duration-150" onClick={() => { setMenuOpen(false); signOut(); }}>Logout</button>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>

@@ -20,9 +20,9 @@ export default function DashLayout({ children }: { children: ReactNode }) {
   if (!mounted || !authed) return null;
 
   return (
-    <div className="container py-6 grid md:grid-cols-[220px_1fr] gap-6">
+    <div className="container py-6 grid md:grid-cols-[220px_1fr] gap-6 max-w-full">
       <DashNav />
-      <div>{children}</div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
