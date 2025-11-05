@@ -2,8 +2,14 @@
   "/_app": "pages/_app.js",
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
-  "/dashboard/results": "pages/dashboard/results.js",
-  "/api/auth/me": "pages/api/auth/me.js",
+  "/dashboard/hunter": "pages/dashboard/hunter.js",
+  "/dashboard/settings": "pages/dashboard/settings.js",
+  "/api/hunter/save": "pages/api/hunter/save.js",
+  "/api/hunter/list": "pages/api/hunter/list.js",
+  "/api/linkedin/sessions": "pages/api/linkedin/sessions.js",
   "/api/hunter/get": "pages/api/hunter/get.js",
+  "/dashboard/results": "pages/dashboard/results.js",
+  "/": "pages/index.js",
+  "/api/content": "pages/api/content.js",
   "/api/linkedin/scrape": "pages/api/linkedin/scrape.js"
 }
